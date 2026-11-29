@@ -56,10 +56,11 @@ The bottom row shapes the feedback and speed changes:
 - **Low Cut** removes feedback rumble, from 0 to 500 Hz. Zero bypasses it.
 - **High Cut** darkens each feedback pass, from 0 to 20 kHz. Zero bypasses it.
   Chain applies one filter pass per simulated recycle, starting at repeat two.
-- **Wow** adds slow speed drift, from 0 to 30 cents.
-- **Flutter** adds faster speed variation, from 0 to 15 cents.
-  Both depths default to zero. Modulation is shared between channels.
-- **Motor Glide** sets the speed transition time from 1 to 1000 ms, default 20 ms.
+- **Wow** adds slow tape-speed drift, from 0 to 100 cents.
+- **Flutter** adds faster tape-speed variation, from 0 to 50 cents.
+  Both depths default to zero. Modulation is shared between channels and modulates
+  the tape speed continuously.
+- **Motor Glide** sets the speed and tape-motor transition time from 1 to 1000 ms, default 20 ms.
 - **Splice** sets the maximum window fade from 0.25 to 50 ms, default 8 ms.
   Fades remain limited to 5% of the shorter period/repetition and half a short window.
   This setting affects new repetitions.
@@ -68,8 +69,8 @@ The bottom row shapes the feedback and speed changes:
   to each recycled repetition. Classic keeps the previous clip curve and timing.
   The dry path and first repeat keep their timing. CLIP off bypasses saturation.
 
-Start with Low Cut at 80 Hz, High Cut at 6000 Hz, Wow at 5 cents, Flutter at
-2 cents, Motor Glide at 150 ms, Splice at 20 ms, and Tape saturation. Reduce
+Start with Low Cut at 80 Hz, High Cut at 6000 Hz, Wow at 12 cents, Flutter at
+5 cents, Motor Glide at 150 ms, Splice at 20 ms, and Tape saturation. Reduce
 the clip threshold to drive the feedback harder. These are listening suggestions;
 the tone and modulation controls default to off, and saturation defaults to Tape.
 
@@ -78,9 +79,11 @@ the tone and modulation controls default to off, and saturation defaults to Tape
 - **REGRID** uses the new period immediately. Existing repeats keep their rate
   and length; new repeats use the new grid. Crossfades cover the transition.
 - **BEND** (default) glides toward the new period and changes the pitch of the sounding tail.
-  Shortening raises pitch; lengthening lowers it. The bend returns to the Speed
-  setting once the move settles. Large jumps are rate limited:
-  a 20 s to 200 ms change takes about 6.6 s. The feedback path records the bend.
+  At 1x forward playback in Grid or Tape spacing, BEND uses a continuous speed-type
+  tape delay line: shortening Delay Time speeds up the tape motor and shifts repeats up;
+  lengthening slows the motor and shifts repeats down for the full transit time, and
+  the feedback loop preserves the pitch shift. Motor Glide sets the motor inertia.
+  Extreme jumps are rate limited to +/-2 octaves: a 20 s to 200 ms change takes about 6.8 s.
 
 ## Spacing
 
@@ -127,7 +130,8 @@ Hover a control for help. Hover `?` for sample rate, block size, device and buil
   applies to integer speeds and the higher effective rates in Raw Chain repeats.
   Window edges can still soften, and Raw repeats progressively lose bandwidth.
 - EQ gains are not smoothed. Fast fader moves can produce zipper noise.
-- Lengthening the period can leave a silent gap before the next repeat.
+- Lengthening the period in Regrid or non-unity generation mode can leave a
+  silent gap before the next repeat; unity forward Bend stretches the tape continuously.
 - Starting playback, locating, rewinding or wrapping a loop clears the delay
   with a short ramp. Stopping lets the tail ring out.
 - The reported host tail is ten times the longest allowed repeat, rather than

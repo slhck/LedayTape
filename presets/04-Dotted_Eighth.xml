@@ -23,8 +23,8 @@
   <PARAM id="direction" value="0" />
   <PARAM id="low_cut" value="90" />
   <PARAM id="high_cut" value="4800" />
-  <PARAM id="wow" value="1" />
-  <PARAM id="flutter" value="0.5" />
+  <PARAM id="wow" value="6" />
+  <PARAM id="flutter" value="2.5" />
   <PARAM id="motor_ms" value="150" />
   <PARAM id="splice_ms" value="20" />
   <PARAM id="saturation" value="1" />

@@ -62,6 +62,27 @@ Chain applies clipping and EQ from repetition two onward. A coefficient set per
 repetition index approximates repeated EQ passes. It matches the cascade at band
 centers, with differences in the skirts.
 
+## Continuous tape path: unity forward Bend
+
+At unity speed (`1.0x`), forward direction, Bend time mode and Grid or Tape
+spacing, `DelayEngine` runs `TapeDelayLine` from `TapeDSP.h`. It implements the
+Zavalishin & Parker (DAFx-18) speed-type tape equation `V(t) - V(t - T(t)) = L = 1`
+using a power-of-2 stereo ringbuffer, a 2.61 fixed-point coordinate buffer `V[n]`
+(stored in `uint64_t` modulo 8), exponential+binary read-head search, split
+read/write feedback processing, and `PlaybackResampler` + `PlaybackPyramid` for
+antialiased speedups.
+
+Motor speed `v = 1 / T` glides multiplicatively with Motor Glide and clamps its
+ratio to the recorded speed at the read head within `[0.25, 4.0]` so extreme
+jumps stay musical and bounded. Lengthening Delay Time slows the motor and
+pitches all audio currently on the tape down by `v_now / v_recorded` for the
+full transit time; shortening pitches it up; both persist through feedback.
+Wow and flutter modulate `v[n]` directly without window splices.
+
+Transitions between `TapeDelayLine` and the generation path (when leaving or
+returning to unity speed, changing direction, or switching to Regrid) use an
+8 ms complementary raised-cosine input crossfade so neither tail clicks or cuts.
+
 ## Time, speed and transport
 
 Regrid changes the period immediately. Existing voices keep their source and
@@ -69,8 +90,9 @@ rate; new voices use the new grid. The boundary follows the current effective
 period rather than the duration latched when the window opened. Tape is the
 exception: it uses the latched voice duration.
 
-Bend smooths the target over 50 ms and rate-limits the effective period.
-Its Doppler multiplier is `1 - dT`, bounded by the configured bend rates.
+In generation and Chain paths, Bend smooths the target over 50 ms and rate-limits
+the effective period with Doppler multiplier `1 - dT`. At unity forward playback
+in Grid/Tape, Bend runs `TapeDelayLine` above.
 Speed uses a multiplicative glide set by Motor Glide (20 ms by default). Feedback, clip threshold and mix gains
 are also smoothed. Feedback topology latches at period boundaries.
 
@@ -112,15 +134,18 @@ work per output sample is bounded even at high Raw Chain rates. FIR delays are
 compensated in read positions; unavailable samples at window ends are clamped.
 Unity reads at integer positions bypass the resampler exactly.
 
-The octave buffers add about 69 MB at 48 kHz stereo, bringing total audio storage
-to about 138 MB. Preparation allocates them; reset invalidates counters. Generation
-levels update only after both recycling and dry input have finalized each sample.
-Ring levels use an absolute sample clock and reset their epoch with the input ring.
+The octave buffers add about 69 MB at 48 kHz stereo, and `TapeDelayLine` adds
+about 24 MB (power-of-2 stereo ring, 64-bit coordinates and pyramid), bringing
+total audio storage to about 162 MB. Preparation allocates them; reset invalidates
+counters. Generation levels update only after both recycling and dry input have
+finalized each sample. Ring levels use an absolute sample clock and reset their
+epoch with the input ring.
 
 Low/high cut are first-order filters in the recycle path. Chain keeps separate
 states for each simulated pass. Coefficients and modulation depths glide over
-50 ms. Wow and flutter use two mixed sine components each, shared between channels.
-Their depths are cents, applied to the smoothed playback ratio before Bend.
+50 ms. Wow (0.55 / 1.17 Hz) and flutter (6.3 / 10.7 Hz) use two incommensurate
+sine components each, shared between channels. Their depths are cents, applied
+to tape motor speed in `TapeDelayLine` and to playback ratio in generation/Chain.
 
 Tape saturation uses 4x FIR oversampling with 49 taps for reconstruction and
 49 for decimation. It adds 12 samples per generation feedback pass; Chain applies
@@ -169,8 +194,8 @@ The UI holds clip activity for 120 ms.
 | `wet` | Float | 0 – 1 (gain) | |
 | `low_cut` | Float | 0 - 500 Hz | zero bypasses feedback high-pass |
 | `high_cut` | Float | 0 - 20000 Hz | zero bypasses feedback low-pass |
-| `wow` | Float | 0 - 30 cents | slow speed modulation |
-| `flutter` | Float | 0 - 15 cents | fast speed modulation |
+| `wow` | Float | 0 - 100 cents, skew 0.55 | slow tape-speed modulation |
+| `flutter` | Float | 0 - 50 cents, skew 0.55 | fast tape-speed modulation |
 | `motor_ms` | Float | 1 - 1000 ms | speed glide, default 20 ms |
 | `splice_ms` | Float | 0.25 - 50 ms | maximum fade, default 8 ms |
 | `saturation` | Choice | Classic / Tape | default Tape; Tape uses 4x oversampling |

@@ -69,16 +69,26 @@ void DelayEngine::updateTape()
     spliceMaxSamples = juce::jmax (kXfadeMinMs, settings.spliceMs) * 0.001 * sr;
 }
 
-double DelayEngine::playbackSpeed() noexcept
+double DelayEngine::tapeModRatio() noexcept
 {
     saturationMix = saturationSm.getNextValue();
     lowPole = lowPoleSm.getNextValue();
     highPole = highPoleSm.getNextValue();
-    const double wow = wowSm.getNextValue() * (0.7 * std::sin (wowPhase) + 0.3 * std::sin (1.71 * wowPhase));
-    const double flutter = flutterSm.getNextValue() * (0.7 * std::sin (flutterPhase) + 0.3 * std::sin (1.37 * flutterPhase));
-    wowPhase += 2.0 * juce::MathConstants<double>::pi * 0.53 / sr;
-    flutterPhase += 2.0 * juce::MathConstants<double>::pi * 7.3 / sr;
-    return speedSm.getNextValue() * std::exp2 ((wow + flutter) / 1200.0);
+    const double wow = wowSm.getNextValue()
+        * (0.65 * std::sin (wowPhase) + 0.35 * std::sin (wowPhase2));
+    const double flutter = flutterSm.getNextValue()
+        * (0.65 * std::sin (flutterPhase) + 0.35 * std::sin (flutterPhase2));
+    constexpr double twoPi = juce::MathConstants<double>::twoPi;
+    wowPhase      = std::fmod (wowPhase      + twoPi * 0.55 / sr, twoPi);
+    wowPhase2     = std::fmod (wowPhase2     + twoPi * 1.17 / sr, twoPi);
+    flutterPhase  = std::fmod (flutterPhase  + twoPi * 6.3  / sr, twoPi);
+    flutterPhase2 = std::fmod (flutterPhase2 + twoPi * 10.7 / sr, twoPi);
+    return std::exp2 ((wow + flutter) / 1200.0);
+}
+
+double DelayEngine::playbackSpeed() noexcept
+{
+    return speedSm.getNextValue() * tapeModRatio();
 }
 
 float DelayEngine::recycle (float x, TapeFilterState& tone, TapeClipState& saturation,
@@ -113,6 +123,7 @@ void DelayEngine::prepare (double sampleRate, int maxBlockSize, int nch)
     ringLen = (int) std::ceil (kChainRingSec * sr);
     ring.setSize (numChannels, ringLen, false, true, false);
     ringPyramid.prepare (ringLen, numChannels);
+    tapeLine.prepare (sr, maxLen, numChannels);
     clipKernel = TapeClipState::makeKernel();
     ringWrite = 0;
     ringClock = 0;
@@ -142,7 +153,7 @@ void DelayEngine::reset()
     ringWrite = 0;
     ringClock = 0;
     ringPyramid.reset();
-    wowPhase = flutterPhase = 0.0;
+    wowPhase = wowPhase2 = flutterPhase = flutterPhase2 = 0.0;
     lowPoleSm.setCurrentAndTargetValue (settings.lowCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.lowCutHz / sr) : 1.0f);
     highPoleSm.setCurrentAndTargetValue (settings.highCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.highCutHz / sr) : 0.0f);
     saturationSm.setCurrentAndTargetValue (settings.tapeSaturation ? 1.0f : 0.0f);
@@ -192,7 +203,111 @@ void DelayEngine::reset()
     drySm.setCurrentAndTargetValue (settings.dry);
     wetSm.setCurrentAndTargetValue (settings.wet);
 
+    tapeEqState.reset();
+    tapeLine.reset (tLatched);
+    const bool startTape = wantTapeLine();
+    tapeActive = startTape;
+    tapeRunning = startTape;
+    genRunning = ! startTape && settings.spacing != Spacing::Chain;
+    tapeInGain = tapeInTarget = startTape ? 1.0 : 0.0;
+    tapeInStep = 0.0;
+    tapeOutFade = 1.0;
+    tapeOutFadeStep = 0.0;
+    tapeRetireSamples = 0;
+    genRetireSamples = 0;
+
     updateTail();
+    publishUi();
+}
+
+void DelayEngine::resetGenOnly (double initialTimeSamples) noexcept
+{
+    for (auto& g : gens) g.resetState();
+    for (auto& v : voices) v = Voice{};
+    genCounter = 0;
+    curSlot = 0;
+    n = 0;
+    spawnOrder = 0;
+    forceFadeCounter = 0;
+    nonUnitySeen = false;
+    lastSpawnFadedOut = false;
+    timeChangedSeen = false;
+    tapeAnchor = true;
+    forceBoundary = false;
+    dirChangedSeen = false;
+    tEff = juce::jlimit ((double) periodFloor(), (double) maxLen, initialTimeSamples);
+    bendGoal.setCurrentAndTargetValue (tEff);
+    periodLen = juce::jmax (periodFloor(), (int) std::round (tEff));
+}
+
+bool DelayEngine::wantTapeLine() const noexcept
+{
+    return settings.spacing != Spacing::Chain
+        && settings.timeMode == TimeMode::Bend
+        && settings.direction == Direction::Forward
+        && std::abs (settings.speed - 1.0) < kUnityEpsilon
+        && std::abs (speedSm.getCurrentValue() - 1.0) < kUnityEpsilon;
+}
+
+void DelayEngine::processTapeOnly (juce::AudioBuffer<float>& buffer, int nch, int ns)
+{
+    float* out[2] { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
+    const bool eqOn = settings.eqOn;
+    const bool clipOn = settings.clip;
+    const double targetT = juce::jlimit ((double) periodFloor(), (double) maxLen, tTarget);
+
+    for (int i = 0; i < ns; ++i)
+    {
+        const double modRatio = tapeModRatio();
+        (void) speedSm.getNextValue();
+        (void) bendGoal.getNextValue();
+
+        const float fb = fbSm.getNextValue();
+        const float clipThresh = clipSm.getNextValue();
+        const float dryG = drySm.getNextValue();
+        const float wetG = wetSm.getNextValue();
+
+        float x[2] { 0.0f, 0.0f };
+        for (int ch = 0; ch < nch; ++ch) x[ch] = out[ch][i];
+
+        float tapeWet[2] { 0.0f, 0.0f };
+        double K = 1.0;
+        tapeLine.stepRead (resampler, targetT, motorSetting, modRatio, 1.0, nch, tapeWet, K);
+
+        float writeIn[2] { 0.0f, 0.0f };
+        bool clipped = false;
+        for (int ch = 0; ch < nch; ++ch)
+        {
+            if (eqOn) tapeWet[ch] = eq.process (tapeEqState, tapeWet[ch], ch);
+            const float pre = tapeWet[ch] * fb;
+            clipped = clipped || std::abs (pre) > clipThresh;
+            const float rec = recycle (pre, tapeLine.tone[ch], tapeLine.saturation[ch], clipOn, clipThresh);
+            writeIn[ch] = juce::jlimit (-kSafetyClamp, kSafetyClamp, x[ch] + rec);
+        }
+        tapeLine.stepWrite (nch, writeIn);
+
+        tEff = tapeLine.getDelaySamples();
+        lastBend = K;
+        periodLen = juce::jmax (periodFloor(), (int) std::round (tEff));
+
+        if (clipped && clipOn) clipHold = (int) (kClipHoldMs * 0.001 * sr);
+        else if (clipHold > 0) --clipHold;
+
+        for (int ch = 0; ch < nch; ++ch)
+        {
+            lastWetOut[ch] = tapeWet[ch] * wetG;
+            out[ch][i] = x[ch] * dryG + lastWetOut[ch];
+        }
+
+        if (declickLeft > 0)
+        {
+            const float g = (float) raisedCos ((double) declickLeft / declickLen);
+            for (int ch = 0; ch < nch; ++ch) out[ch][i] += declickVal[ch] * g;
+            --declickLeft;
+        }
+    }
+
+    if (peakVoices < 1) peakVoices = 1;
     publishUi();
 }
 
@@ -933,16 +1048,73 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
     if (settings.spacing == Spacing::Chain) { processChain (buffer, nch, ns); return; }
 
+    const bool wantTape = wantTapeLine();
+    const double handoffSamples = std::max (1.0, 0.008 * sr);
+
+    if (wantTape != tapeActive)
+    {
+        if (wantTape)
+        {
+            tapeActive = true;
+            if (! tapeRunning)
+            {
+                tapeRunning = true;
+                tapeEqState.reset();
+                tapeLine.reset (tEff);
+                tapeOutFade = 1.0;
+                tapeOutFadeStep = 0.0;
+            }
+            else if (tapeOutFade < 1.0)
+            {
+                tapeOutFadeStep = 1.0 / handoffSamples;
+            }
+            tapeInTarget = 1.0;
+            genRetireSamples = 0;
+            if (genRunning)
+                tapeInStep = 1.0 / handoffSamples;
+            else
+            {
+                tapeInGain = 1.0;
+                tapeInStep = 0.0;
+            }
+        }
+        else
+        {
+            tapeActive = false;
+            if (! genRunning)
+            {
+                resetGenOnly (tapeLine.getDelaySamples());
+                genRunning = true;
+            }
+            tapeInTarget = 0.0;
+            tapeInStep = -1.0 / handoffSamples;
+            tapeRetireSamples = 0;
+            if (settings.timeMode == TimeMode::Regrid)
+                tapeOutFadeStep = -1.0 / handoffSamples;
+        }
+    }
+
+    if (tapeRunning && ! genRunning)
+    {
+        processTapeOnly (buffer, nch, ns);
+        return;
+    }
+
     const bool eqOn = settings.eqOn;
     const bool clipOn = settings.clip;
     const bool bend = settings.timeMode == TimeMode::Bend;
     const bool syncGrid = syncActive && settings.spacing == Spacing::Grid;
+    const double tapeTargetT = juce::jlimit ((double) periodFloor(), (double) maxLen, tTarget);
 
     float* out[2] { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
+    float tapeBlockPeak = 0.0f;
+    float genBlockPeak = 0.0f;
 
     for (int i = 0; i < ns; ++i)
     {
-        const double r = playbackSpeed();
+        const double modRatio = tapeModRatio();
+        const double speedNow = speedSm.getNextValue();
+        const double r = speedNow * modRatio;
         double m = 1.0;
         if (bend)
         {
@@ -958,6 +1130,26 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
         const double rEff = juce::jlimit (0.01, 64.0, r * m);
         if (std::abs (rEff - 1.0) >= kUnityEpsilon) nonUnitySeen = true;
+
+        // Advance input handoff crossfade when both engines are temporarily running
+        if (tapeInStep != 0.0)
+        {
+            tapeInGain += tapeInStep;
+            if ((tapeInStep > 0.0 && tapeInGain >= tapeInTarget)
+                || (tapeInStep < 0.0 && tapeInGain <= tapeInTarget))
+            {
+                tapeInGain = tapeInTarget;
+                tapeInStep = 0.0;
+            }
+        }
+        if (tapeOutFadeStep != 0.0)
+        {
+            tapeOutFade += tapeOutFadeStep;
+            if (tapeOutFade <= 0.0)      { tapeOutFade = 0.0; tapeOutFadeStep = 0.0; }
+            else if (tapeOutFade >= 1.0) { tapeOutFade = 1.0; tapeOutFadeStep = 0.0; }
+        }
+        const float gTapeIn = tapeRunning ? (float) raisedCos (tapeInGain) : 0.0f;
+        const float gGenIn = 1.0f - gTapeIn;
 
         // The period always ends at the *current* effective T, so a big shrink reacts
         // within one new period instead of latching to the old boundary. Only TAPE, whose
@@ -991,6 +1183,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
         for (int ch = 0; ch < nch; ++ch) x[ch] = out[ch][i];
 
         const float fb = fbSm.getNextValue();
+        const float genFb = tapeActive ? std::min (fb, 0.85f) : fb;
         const float clipThresh = clipSm.getNextValue();
         const float dryG = drySm.getNextValue();
         const float wetG = wetSm.getNextValue();
@@ -1072,6 +1265,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
                     const float audible = s * (float) envd;
                     wetSum[ch] += audible;
+                    genBlockPeak = std::max (genBlockPeak, std::abs (audible));
 
                     if (v.writing && v.fbType == FbType::Raw)
                     {
@@ -1086,7 +1280,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
                             rec *= (float) envd;
                         }
 
-                        const float pre = rec * fb;
+                        const float pre = rec * genFb;
                         clipped = clipped || std::abs (pre) > clipThresh;
                         gens[v.dst].buf.getWritePointer (ch)[v.w] = recycle (pre, v.tone[ch], v.saturation[ch], clipOn, clipThresh);
                     }
@@ -1097,7 +1291,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
                     const float u = readAt (v.src, v.dir == Direction::Alternate
                                                       ? (int) v.srcEnd - 1 - v.w : v.w, ch);
                     const float rec = eqOn ? eq.process (v.eqRec, u, ch) : u;
-                    const float pre = rec * fb;
+                    const float pre = rec * genFb;
                     clipped = clipped || std::abs (pre) > clipThresh;
                     gens[v.dst].buf.getWritePointer (ch)[v.w] = recycle (pre, v.tone[ch], v.saturation[ch], clipOn, clipThresh);
                 }
@@ -1129,15 +1323,12 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
         if (live > peakVoices) peakVoices = live;
 
-        if (clipped && clipOn) clipHold = (int) (kClipHoldMs * 0.001 * sr);
-        else if (clipHold > 0) --clipHold;
-
         if (n < maxLen)
         {
             Gen& cg = gens[curSlot];
-            float inGain = 1.0f;
+            float inGain = gGenIn;
             if (cg.inputTaper > 0 && samplesToBoundary < (double) cg.inputTaper)
-                inGain = (float) raisedCos (std::max (0.0, samplesToBoundary) / cg.inputTaper);
+                inGain *= (float) raisedCos (std::max (0.0, samplesToBoundary) / cg.inputTaper);
 
             const bool add = cg.written > n;
             for (int ch = 0; ch < nch; ++ch)
@@ -1149,6 +1340,36 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
             if (! add) cg.written = n + 1;
             cg.inputLen = n + 1;
         }
+
+        if (tapeRunning)
+        {
+            float tapeWet[2] { 0.0f, 0.0f };
+            double K = 1.0;
+            const double tapeScale = tapeActive ? 1.0 : speedNow;
+            const float tapeFb = tapeActive ? fb : std::min (fb, 0.85f);
+            tapeLine.stepRead (resampler, tapeTargetT, motorSetting, modRatio, tapeScale, nch, tapeWet, K);
+
+            const float outGain = (float) raisedCos (tapeOutFade);
+            float writeIn[2] { 0.0f, 0.0f };
+            for (int ch = 0; ch < nch; ++ch)
+            {
+                if (eqOn) tapeWet[ch] = eq.process (tapeEqState, tapeWet[ch], ch);
+                const float pre = tapeWet[ch] * tapeFb;
+                clipped = clipped || std::abs (pre) > clipThresh;
+                const float rec = recycle (pre, tapeLine.tone[ch], tapeLine.saturation[ch], clipOn, clipThresh);
+                writeIn[ch] = juce::jlimit (-kSafetyClamp, kSafetyClamp, x[ch] * gTapeIn + rec);
+                const float audibleTape = tapeWet[ch] * outGain;
+                wetSum[ch] += audibleTape;
+                tapeBlockPeak = std::max (tapeBlockPeak, std::abs (audibleTape));
+            }
+            tapeLine.stepWrite (nch, writeIn);
+
+            if (! tapeActive)
+                ++tapeRetireSamples;
+        }
+
+        if (clipped && clipOn) clipHold = (int) (kClipHoldMs * 0.001 * sr);
+        else if (clipHold > 0) --clipHold;
 
         for (int ch = 0; ch < nch; ++ch)
         {
@@ -1165,6 +1386,27 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
         for (auto& generation : gens) generation.pyramid.update (generation.buf, generation.written);
         ++n;
+    }
+
+    if (tapeRunning && ! tapeActive && tapeInGain <= 0.0)
+    {
+        const int tapePeriod = (int) std::round (tapeLine.getDelaySamples());
+        if (tapeOutFade <= 0.0
+            || (tapeRetireSamples > tapePeriod && tapeBlockPeak < 1.0e-5f)
+            || tapeRetireSamples > (int) (sr * 25.0))
+        {
+            tapeRunning = false;
+        }
+    }
+
+    if (genRunning && tapeActive && tapeInGain >= 1.0)
+    {
+        genRetireSamples += ns;
+        if (genRetireSamples > periodLen + 64 && genBlockPeak < 1.0e-5f)
+        {
+            genRunning = false;
+            resetGenOnly (tapeLine.getDelaySamples());
+        }
     }
 
     publishUi();
@@ -1206,22 +1448,35 @@ void DelayEngine::publishUi()
 
     int count = 0;
     double repMs = 0.0;
-    for (int i = 0; i < kMaxVoices; ++i)
+    const double effSamples = tapeActive ? tapeLine.getDelaySamples() : tEff;
+    if (tapeRunning)
     {
-        const Voice& v = voices[i];
-        if (v.active)
+        const double tapeMs = tapeLine.getDelaySamples() / sr * 1000.0;
+        uiVoiceElapsed[count].store (0.0f, std::memory_order_relaxed);
+        uiVoiceDuration[count].store ((float) tapeMs, std::memory_order_relaxed);
+        uiVoiceEnv[count].store ((float) raisedCos (tapeOutFade), std::memory_order_relaxed);
+        repMs = tapeMs;
+        ++count;
+    }
+    if (genRunning)
+    {
+        for (int i = 0; i < kMaxVoices && count < kMaxUiTaps; ++i)
         {
-            uiVoiceElapsed[count].store ((float) (v.elapsed / sr * 1000.0), std::memory_order_relaxed);
-            uiVoiceDuration[count].store ((float) (v.predDur / sr * 1000.0), std::memory_order_relaxed);
-            uiVoiceEnv[count].store (v.env, std::memory_order_relaxed);
-            repMs = std::max (repMs, v.predDur / sr * 1000.0);
-            ++count;
+            const Voice& v = voices[i];
+            if (v.active)
+            {
+                uiVoiceElapsed[count].store ((float) (v.elapsed / sr * 1000.0), std::memory_order_relaxed);
+                uiVoiceDuration[count].store ((float) (v.predDur / sr * 1000.0), std::memory_order_relaxed);
+                uiVoiceEnv[count].store (v.env, std::memory_order_relaxed);
+                repMs = std::max (repMs, v.predDur / sr * 1000.0);
+                ++count;
+            }
         }
     }
     uiVoices.store (count, std::memory_order_relaxed);
     uiClipping.store (clipHold > 0, std::memory_order_relaxed);
-    uiPeriodMs.store (periodLen / sr * 1000.0, std::memory_order_relaxed);
-    uiEffTimeMs.store (tEff / sr * 1000.0, std::memory_order_relaxed);
+    uiPeriodMs.store ((tapeActive ? effSamples : (double) periodLen) / sr * 1000.0, std::memory_order_relaxed);
+    uiEffTimeMs.store (effSamples / sr * 1000.0, std::memory_order_relaxed);
     if (repMs > 0.0) uiRepMs.store (repMs, std::memory_order_relaxed);
 }
 

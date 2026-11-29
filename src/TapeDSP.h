@@ -1,8 +1,10 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace vspd
@@ -211,5 +213,212 @@ struct TapeClipState
         const float classic = on ? curve (x) : x;
         return classic + (on ? tapeMix : 0.0f) * (filtered - classic);
     }
+};
+
+/** Speed-type tape delay solving V(t) - V(t - T(t)) = L = 1 (Zavalishin & Parker, DAFx-18).
+    Stores tape coordinates as 2.61 fixed point in uint64_t (mod 8) alongside a power-of-2
+    audio ringbuffer and streaming octave pyramid for antialiased speedups. */
+class TapeDelayLine
+{
+public:
+    static constexpr uint64_t kFixedOne  = uint64_t (1) << 61;
+    static constexpr int      kInitPad   = 32;
+    static constexpr int      kFirstReal = kInitPad - 1;
+
+    TapeFilterState tone[2];
+    TapeClipState   saturation[2];
+
+    void prepare (double sampleRate, int maxDelaySamples, int numChannels)
+    {
+        sr = sampleRate;
+        maxDelay = juce::jmax (2, maxDelaySamples);
+        int cap = 128;
+        const int needed = maxDelay + kInitPad + 64;
+        while (cap < needed) cap <<= 1;
+        capacity = cap;
+        mask = cap - 1;
+
+        buf.setSize (juce::jlimit (1, 2, numChannels), capacity, false, true, false);
+        pyramid.prepare (capacity, buf.getNumChannels());
+        coord.assign ((size_t) capacity, 0);
+        reset ((double) juce::jmin (maxDelay, (int) std::round (0.5 * sr)));
+    }
+
+    void reset (double initialDelaySamples) noexcept
+    {
+        if (capacity <= 0) return;
+
+        for (int ch = 0; ch < buf.getNumChannels(); ++ch)
+            buf.clear (ch, 0, kInitPad);
+        pyramid.reset();
+        pyramid.update (buf, kInitPad);
+
+        coord[(size_t) (kFirstReal - 1)] = uint64_t (0) - kFixedOne;
+        coord[(size_t) kFirstReal] = 0;
+
+        nr = kFirstReal;
+        nw = kInitPad;
+        xw = 0;
+        filled = false;
+
+        const double t = juce::jlimit (2.0, (double) maxDelay, initialDelaySamples);
+        vInit = vMotor = 1.0 / t;
+        motorMsCached = 20.0;
+        motorSm.reset (sr, motorMsCached * 0.001);
+        motorSm.setCurrentAndTargetValue (vMotor);
+        lastDelaySamples = t;
+        lastPitchRatio = 1.0;
+        lastReadPos = (double) kFirstReal;
+
+        for (auto& f : tone) f = TapeFilterState{};
+        for (auto& s : saturation) s = TapeClipState{};
+    }
+
+    void stepRead (const PlaybackResampler& resampler,
+                   double targetDelaySamples, double motorMs,
+                   double modRatio, double speedScale,
+                   int nch, float* wetOut, double& outK) noexcept
+    {
+        const double tTarget = juce::jlimit (2.0, (double) maxDelay, targetDelaySamples);
+        const double vTarget = 1.0 / tTarget;
+        const double vMin = 1.0 / (double) maxDelay;
+        const double vMax = 0.5;
+
+        double vRef = vInit;
+        if (filled)
+        {
+            const int64_t seg = diffCoord (coord[(size_t) ((nr + 1) & mask)], coord[(size_t) (nr & mask)]);
+            if (seg > 0) vRef = (double) seg / (double) kFixedOne;
+        }
+
+        const double clampedMotorMs = juce::jmax (1.0, motorMs);
+        if (std::abs (motorMsCached - clampedMotorMs) > 1.0e-6)
+        {
+            const double cur = motorSm.getCurrentValue();
+            motorMsCached = clampedMotorMs;
+            motorSm.reset (sr, motorMsCached * 0.001);
+            motorSm.setCurrentAndTargetValue (cur);
+        }
+
+        // Keep instantaneous pitch shift inside [0.25x, 4x] (±2 octaves) on extreme jumps
+        const double vClamped = juce::jlimit (std::max (vMin, 0.25 * vRef),
+                                              std::min (vMax, 4.0 * vRef),
+                                              vTarget);
+        motorSm.setTargetValue (vClamped);
+        vMotor = motorSm.getNextValue();
+
+        const double vNow = juce::jlimit (vMin, vMax, vMotor * modRatio * speedScale);
+        const uint64_t vFixed = std::max<uint64_t> (1, (uint64_t) std::llround (vNow * (double) kFixedOne));
+
+        xw += vFixed;
+        coord[(size_t) (nw & mask)] = xw;
+        const uint64_t xr = xw - kFixedOne;
+
+        if (! filled && diffCoord (xr, coord[(size_t) (kFirstReal & mask)]) >= 0)
+            filled = true;
+
+        if (! filled)
+        {
+            const double xwNorm = (double) xw / (double) kFixedOne;
+            lastDelaySamples = (double) (nw - kFirstReal) + std::max (0.0, 1.0 - xwNorm) / std::max (vInit, 1.0e-12);
+            lastPitchRatio = vNow / std::max (vInit, 1.0e-12);
+            lastReadPos = (double) kFirstReal;
+            outK = lastPitchRatio;
+            for (int ch = 0; ch < nch; ++ch) wetOut[ch] = 0.0f;
+            return;
+        }
+
+        const juce::int64 firstValid = std::max<juce::int64> (kFirstReal, nw - (juce::int64) capacity + 2);
+        if (nr < firstValid) nr = firstValid;
+
+        // Exponential search + bisection forward from previous nr (DAFx-18 Sec. 3.6)
+        juce::int64 lo = nr;
+        juce::int64 hi = nw;
+        if (diffCoord (coord[(size_t) (lo & mask)], xr) <= 0)
+        {
+            juce::int64 step = 2;
+            while (lo + step < nw)
+            {
+                if (diffCoord (coord[(size_t) ((lo + step) & mask)], xr) > 0)
+                {
+                    hi = lo + step;
+                    break;
+                }
+                lo += step;
+                step <<= 1;
+            }
+            while (hi - lo > 1)
+            {
+                const juce::int64 mid = lo + ((hi - lo) >> 1);
+                if (diffCoord (coord[(size_t) (mid & mask)], xr) <= 0)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            nr = lo;
+        }
+
+        if (nr > nw - 2) nr = nw - 2;
+
+        const uint64_t v0 = coord[(size_t) (nr & mask)];
+        const uint64_t v1 = coord[(size_t) ((nr + 1) & mask)];
+        const int64_t seg = diffCoord (v1, v0);
+        const int64_t rem = diffCoord (xr, v0);
+        const double nu = seg > 0 ? juce::jlimit (0.0, 1.0, (double) rem / (double) seg) : 0.0;
+        const double segSpeed = seg > 0 ? (double) seg / (double) kFixedOne : vNow;
+
+        const double pos = (double) nr + nu;
+        const double K = vNow / std::max (segSpeed, 1.0e-12);
+
+        lastDelaySamples = (double) nw - pos;
+        lastPitchRatio = K;
+        lastReadPos = pos;
+        outK = K;
+
+        const double readRate = (nw - nr < 64) ? std::min (K, 1.999) : K;
+        const juce::int64 readFirst = std::max<juce::int64> (0, nw - (juce::int64) capacity + 1);
+        for (int ch = 0; ch < nch; ++ch)
+            wetOut[ch] = resampler.read (buf, pyramid, pos, readRate, ch, readFirst, nw);
+    }
+
+    void stepWrite (int nch, const float* sampleIn) noexcept
+    {
+        const int wIdx = (int) (nw & mask);
+        for (int ch = 0; ch < nch; ++ch)
+            buf.getWritePointer (ch)[wIdx] = sampleIn[ch];
+        ++nw;
+        pyramid.update (buf, nw);
+    }
+
+    double getDelaySamples() const noexcept { return lastDelaySamples; }
+    double getPitchRatio()   const noexcept { return lastPitchRatio; }
+    double getReadPosition() const noexcept { return lastReadPos; }
+    bool   isFilled()        const noexcept { return filled; }
+
+private:
+    static int64_t diffCoord (uint64_t a, uint64_t b) noexcept
+    {
+        return static_cast<int64_t> (a - b);
+    }
+
+    double sr = 44100.0;
+    int    maxDelay = 1;
+    int    capacity = 0;
+    int    mask = 0;
+
+    juce::AudioBuffer<float> buf;
+    PlaybackPyramid          pyramid;
+    std::vector<uint64_t>    coord;
+
+    juce::int64 nr = kFirstReal, nw = kInitPad;
+    uint64_t    xw = 0;
+    bool        filled = false;
+    double      vInit = 1.0 / 24000.0;
+    double      vMotor = 1.0 / 24000.0;
+    double      motorMsCached = 20.0;
+    juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> motorSm { 1.0 / 24000.0 };
+    double      lastDelaySamples = 24000.0;
+    double      lastPitchRatio = 1.0;
+    double      lastReadPos = 0.0;
 };
 } // namespace vspd

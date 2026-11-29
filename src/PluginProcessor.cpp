@@ -123,11 +123,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::cre
         Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " Hz"; })));
     layout.add (std::make_unique<Float> (
         juce::ParameterID { pid::wow, 1 }, "Wow",
-        juce::NormalisableRange<float> (0.0f, 30.0f, 0.0f, 0.5f), 0.0f,
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.0f, 0.55f), 0.0f,
         Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " cents"; })));
     layout.add (std::make_unique<Float> (
         juce::ParameterID { pid::flutter, 1 }, "Flutter",
-        juce::NormalisableRange<float> (0.0f, 15.0f, 0.0f, 0.5f), 0.0f,
+        juce::NormalisableRange<float> (0.0f, 50.0f, 0.0f, 0.55f), 0.0f,
         Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " cents"; })));
     layout.add (std::make_unique<Float> (
         juce::ParameterID { pid::motor, 1 }, "Motor Glide",

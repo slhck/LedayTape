@@ -125,9 +125,11 @@ public:
     // test hooks
     int  getGenWritten (int slot) const noexcept { return gens[slot].written; }
     const Voice& getVoice (int i) const noexcept { return voices[i]; }
-    double getEffectiveTimeSamples() const noexcept { return tEff; }
-    int    getPeriodSamples() const noexcept { return periodLen; }
-    double getBendFactor() const noexcept { return lastBend; }
+    double getTapeReadPosition() const noexcept { return tapeLine.getReadPosition(); }
+    bool   isTapeLineActive() const noexcept { return tapeActive; }
+    double getEffectiveTimeSamples() const noexcept { return tapeActive ? tapeLine.getDelaySamples() : tEff; }
+    int    getPeriodSamples() const noexcept { return tapeActive ? juce::jmax (periodFloor(), (int) std::round (tapeLine.getDelaySamples())) : periodLen; }
+    double getBendFactor() const noexcept { return tapeActive ? tapeLine.getPitchRatio() : lastBend; }
     float  getClipThreshold() const noexcept { return clipSm.getCurrentValue(); }
     bool   readOverrun() const noexcept { return overrun; }
     int    maxConcurrentVoices() const noexcept { return peakVoices; }
@@ -196,22 +198,36 @@ private:
     int    periodFloor() const noexcept;
     double chainTailSeconds() const;
 
+    double tapeModRatio() noexcept;
     double playbackSpeed() noexcept;
     float recycle (float x, TapeFilterState& tone, TapeClipState& saturation,
                    bool clip, float threshold) noexcept;
     void updateTape();
+    void resetGenOnly (double initialTimeSamples) noexcept;
+    bool wantTapeLine() const noexcept;
+    void processTapeOnly (juce::AudioBuffer<float>& buffer, int nch, int ns);
 
     Settings  settings;
     Transport transport;
     GraphicEQ eq;
     PlaybackResampler resampler;
     PlaybackPyramid ringPyramid;
+    TapeDelayLine tapeLine;
+    EqState tapeEqState;
     std::array<float, TapeClipState::taps> clipKernel {};
     juce::SmoothedValue<float> lowPoleSm { 1.0f }, highPoleSm { 0.0f }, wowSm, flutterSm;
     juce::SmoothedValue<float> saturationSm;
     float lowPole = 1.0f, highPole = 0.0f, saturationMix = 0.0f;
-    double wowPhase = 0.0, flutterPhase = 0.0, motorSetting = kSpeedGlideMs;
+    double wowPhase = 0.0, wowPhase2 = 0.0, flutterPhase = 0.0, flutterPhase2 = 0.0;
+    double motorSetting = kSpeedGlideMs;
     double spliceMaxSamples = 1.0;
+
+    bool   tapeActive = false;
+    bool   tapeRunning = false;
+    bool   genRunning = false;
+    double tapeInGain = 0.0, tapeInTarget = 0.0, tapeInStep = 0.0;
+    double tapeOutFade = 1.0, tapeOutFadeStep = 0.0;
+    int    tapeRetireSamples = 0, genRetireSamples = 0;
 
     Gen   gens[kNumGenBuffers];
     Voice voices[kMaxVoices];
