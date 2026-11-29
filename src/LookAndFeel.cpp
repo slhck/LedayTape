@@ -1,4 +1,5 @@
 #include "LookAndFeel.h"
+#include "VintageAssets.h"
 
 using namespace vspd;
 
@@ -61,13 +62,79 @@ namespace
 {
 void fillKnobFace (juce::Graphics& g, juce::Point<float> centre, float radius)
 {
+    const auto body = juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (centre);
+    g.setColour (juce::Colour (col::shadow).withAlpha (0.65f));
+    g.fillEllipse (body.expanded (2.0f).translated (0.0f, 2.5f));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (col::metalLight), body.getX(), body.getY(),
+                                            juce::Colour (col::knobBot), body.getRight(), body.getBottom(), false));
+    g.fillEllipse (body);
+    const auto inset = body.reduced (2.5f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (col::panel), centre.x, inset.getY(),
+                                            juce::Colour (col::knobEdge), centre.x, inset.getBottom(), false));
+    g.fillEllipse (inset);
+    for (int i = 0; i < 48; ++i)
+    {
+        const float a = (float) i * juce::MathConstants<float>::twoPi / 48.0f;
+        const juce::Point<float> direction { std::sin (a), -std::cos (a) };
+        const auto from = centre + direction * (radius * 0.78f);
+        const auto to = centre + direction * (radius * 0.91f);
+        g.setColour (juce::Colour (i % 2 == 0 ? col::knobEdge : col::panelEdge).withAlpha (0.55f));
+        g.drawLine ({ from, to }, 0.8f);
+    }
     g.setColour (juce::Colour (col::knobFace));
-    g.fillEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f);
-    g.setColour (juce::Colour (col::knobEdge));
-    g.drawEllipse (centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f, 1.0f);
+    g.fillEllipse (body.reduced (radius * 0.24f));
+    g.setColour (juce::Colour (col::panelEdge).withAlpha (0.4f));
+    g.drawEllipse (body.reduced (radius * 0.24f), 0.7f);
 }
 } // namespace
 } // namespace vspd
+
+void vspd::drawFaceplate (juce::Graphics& g, juce::Rectangle<int> bounds)
+{
+    const auto b = bounds.toFloat();
+    g.setGradientFill (juce::ColourGradient (juce::Colour (col::panel), 0.0f, 0.0f,
+                                            juce::Colour (col::background), 0.0f, b.getBottom(), false));
+    g.fillRect (b);
+    static const auto texture = juce::ImageCache::getFromMemory (VintageAssets::faceplate_png,
+                                                               VintageAssets::faceplate_pngSize);
+    g.setOpacity (0.65f);
+    g.drawImage (texture, b);
+    g.setOpacity (1.0f);
+    g.setColour (juce::Colour (col::shadow).withAlpha (0.65f));
+    g.fillRect (0, 0, bounds.getWidth(), 38);
+    g.fillRect (0, 608, bounds.getWidth(), 32);
+    g.setColour (juce::Colour (col::panelEdge));
+    g.drawRoundedRectangle (b.reduced (1.5f), 4.0f, 1.0f);
+    for (const auto centre : { juce::Point<float> { 9.0f, 19.0f },
+                               juce::Point<float> { 791.0f, 19.0f },
+                               juce::Point<float> { 9.0f, 624.0f } })
+    {
+        g.setColour (juce::Colour (col::shadow));
+        g.fillEllipse (centre.x - 4.0f, centre.y - 3.0f, 8.0f, 8.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (col::knobTop), centre.x - 3.0f, centre.y - 3.0f,
+                                                juce::Colour (col::knobBot), centre.x + 3.0f, centre.y + 3.0f, false));
+        g.fillEllipse (centre.x - 3.0f, centre.y - 3.0f, 6.0f, 6.0f);
+        g.setColour (juce::Colour (col::knobEdge));
+        g.drawLine (centre.x - 1.5f, centre.y - 2.0f, centre.x + 1.5f, centre.y + 2.0f, 1.0f);
+    }
+}
+
+void vspd::drawControlFace (juce::Graphics& g, juce::Rectangle<float> r, bool on, bool enabled)
+{
+    const float alpha = enabled ? 1.0f : 0.45f;
+    g.setColour (juce::Colour (col::shadow).withAlpha (alpha));
+    g.fillRoundedRectangle (r, 2.0f);
+    const auto face = r.reduced (1.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (on ? col::accent : col::panel).withAlpha (alpha),
+                                            face.getX(), face.getY(),
+                                            juce::Colour (on ? col::accent : col::background).darker (0.15f).withAlpha (alpha),
+                                            face.getX(), face.getBottom(), false));
+    g.fillRoundedRectangle (face, 1.5f);
+    g.setColour (juce::Colour (on ? col::accent : col::panelEdge).withAlpha (alpha));
+    g.drawRoundedRectangle (r.reduced (0.5f), 2.0f, 0.8f);
+    g.setColour (juce::Colour (col::metalLight).withAlpha (on ? 0.4f * alpha : 0.15f * alpha));
+    g.drawHorizontalLine (juce::roundToInt (r.getY() + 2.0f), r.getX() + 3.0f, r.getRight() - 3.0f);
+}
 
 VarispeedLookAndFeel::VarispeedLookAndFeel()
 {
@@ -119,6 +186,16 @@ void VarispeedLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, in
                                                  : 1.0f;
     // "alert" turns the whole value arc red - the clip knob uses it while the clip works
     const auto valueColour = juce::Colour (props["alert"] ? col::warn : col::accent);
+
+    for (int i = 0; i <= 20; ++i)
+    {
+        const float a = startAngle + (float) i / 20.0f * sweep;
+        const juce::Point<float> direction { std::sin (a), -std::cos (a) };
+        const auto from = centre + direction * (arcR + 3.0f);
+        const auto to = centre + direction * (arcR + (i % 5 == 0 ? 6.0f : 4.5f));
+        g.setColour (juce::Colour (col::mid).withAlpha (i % 5 == 0 ? 0.8f : 0.35f));
+        g.drawLine ({ from, to }, 0.8f);
+    }
 
     g.setColour (juce::Colour (col::track));
     strokeArc (g, centre, arcR, startAngle, endAngle, kKnobArcThickness);
@@ -172,7 +249,7 @@ void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
 
     const auto b = juce::Rectangle<int> (x, y, width, height).toFloat();
     const float cx = b.getCentreX();
-    const float trackW = 3.0f;
+    const float trackW = 4.0f;
 
     g.setColour (juce::Colour (col::track));
     g.fillRoundedRectangle (cx - trackW * 0.5f, b.getY(), trackW, b.getHeight(), trackW * 0.5f);
@@ -185,7 +262,7 @@ void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
     g.fillRoundedRectangle (cx - trackW * 0.5f, top, trackW, juce::jmax (1.0f, bot - top),
                             trackW * 0.5f);
 
-    const auto thumb = juce::Rectangle<float> (juce::jmin (b.getWidth(), 18.0f), 7.0f)
+    const auto thumb = juce::Rectangle<float> (juce::jmin (b.getWidth(), 18.0f), 10.0f)
                          .withCentre ({ cx, sliderPos });
     g.setGradientFill (juce::ColourGradient (juce::Colour (col::knobTop),
                                              thumb.getX(), thumb.getY(),
@@ -194,6 +271,9 @@ void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
     g.fillRoundedRectangle (thumb, 2.0f);
     g.setColour (juce::Colour (col::knobEdge));
     g.drawRoundedRectangle (thumb.reduced (0.5f), 2.0f, 1.0f);
+    g.setColour (juce::Colour (col::knobEdge).withAlpha (0.6f));
+    for (const float offset : { -2.5f, 2.5f })
+        g.drawHorizontalLine (juce::roundToInt (thumb.getCentreY() + offset), thumb.getX() + 2.0f, thumb.getRight() - 2.0f);
     g.setColour (juce::Colour (col::pointer).withAlpha (0.7f));
     g.fillRect (thumb.getX() + 4.0f, thumb.getCentreY() - 0.5f, thumb.getWidth() - 8.0f, 1.0f);
 }
@@ -201,19 +281,11 @@ void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
 void VarispeedLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                                  const juce::Colour&, bool highlighted, bool down)
 {
-    const bool on = b.getToggleState();
-    const auto r = b.getLocalBounds().toFloat();
-    auto base = juce::Colour (on ? col::accent : col::panel);
-    if (down) base = base.brighter (0.15f);
-    else if (highlighted) base = base.brighter (0.08f);
-
-    g.setColour (base);
-    g.fillRoundedRectangle (r, 3.0f);
-
-    if (! on)
+    drawControlFace (g, b.getLocalBounds().toFloat(), b.getToggleState(), b.isEnabled());
+    if (highlighted || down)
     {
-        g.setColour (juce::Colour (col::panelEdge));
-        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+        g.setColour (juce::Colour (col::pointer).withAlpha (down ? 0.12f : 0.06f));
+        g.fillRoundedRectangle (b.getLocalBounds().toFloat().reduced (1.0f), 2.0f);
     }
 }
 
@@ -230,10 +302,7 @@ void VarispeedLookAndFeel::drawComboBox (juce::Graphics& g, int width, int heigh
                                          int, int, int, int, juce::ComboBox& box)
 {
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height);
-    g.setColour (juce::Colour (col::panel));
-    g.fillRoundedRectangle (r, 3.0f);
-    g.setColour (juce::Colour (col::panelEdge));
-    g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+    drawControlFace (g, r, false, box.isEnabled());
 
     juce::Path chevron;
     const float cx = (float) width - 12.0f, cy = (float) height * 0.5f;

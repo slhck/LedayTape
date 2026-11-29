@@ -6,23 +6,25 @@ namespace vspd
 {
 namespace col
 {
-inline constexpr juce::uint32 background = 0xff2c3d50;
-inline constexpr juce::uint32 panel      = 0xff3b4f66;
-inline constexpr juce::uint32 panelEdge  = 0xff54697f;
-inline constexpr juce::uint32 divider    = 0xff46596e;
-inline constexpr juce::uint32 accent     = 0xff6bdd97;
-inline constexpr juce::uint32 onAccent   = 0xff12211a;
-inline constexpr juce::uint32 heading    = 0xff6fc5e8;
-inline constexpr juce::uint32 warn       = 0xfff0705a;
-inline constexpr juce::uint32 text       = 0xffeef4f8;
-inline constexpr juce::uint32 mid        = 0xffa7bac9;
-inline constexpr juce::uint32 dim        = 0xff7f93a5;
-inline constexpr juce::uint32 track      = 0xff26323f;
-inline constexpr juce::uint32 knobFace   = 0xff485d73;
-inline constexpr juce::uint32 knobTop    = 0xff5a7189;
-inline constexpr juce::uint32 knobBot    = 0xff374a5d;
-inline constexpr juce::uint32 knobEdge   = 0xff22303e;
-inline constexpr juce::uint32 pointer    = 0xffe2ecf3;
+inline constexpr juce::uint32 shadow     = 0xff080705;
+inline constexpr juce::uint32 metalLight = 0xffd7c6a4;
+inline constexpr juce::uint32 background = 0xff28241f;
+inline constexpr juce::uint32 panel      = 0xff353029;
+inline constexpr juce::uint32 panelEdge  = 0xff796950;
+inline constexpr juce::uint32 divider    = 0xff75634b;
+inline constexpr juce::uint32 accent     = 0xffe6ac53;
+inline constexpr juce::uint32 onAccent   = 0xff251b0f;
+inline constexpr juce::uint32 heading    = 0xffe6d6b6;
+inline constexpr juce::uint32 warn       = 0xffec7353;
+inline constexpr juce::uint32 text       = 0xfff5e7cc;
+inline constexpr juce::uint32 mid        = 0xffd1c1a4;
+inline constexpr juce::uint32 dim        = 0xffa99a80;
+inline constexpr juce::uint32 track      = 0xff171613;
+inline constexpr juce::uint32 knobFace   = 0xff24231f;
+inline constexpr juce::uint32 knobTop    = 0xffc6b48f;
+inline constexpr juce::uint32 knobBot    = 0xff766247;
+inline constexpr juce::uint32 knobEdge   = 0xff100f0d;
+inline constexpr juce::uint32 pointer    = 0xfffff0ce;
 }
 
 inline constexpr float kRotaryStart = juce::MathConstants<float>::pi * 1.25f;
@@ -34,6 +36,9 @@ inline constexpr float kKnobInset = 7.0f;
 /** Point height, not JUCE height, so the sizes match the design sheet one to one. */
 juce::Font uiFont (float pt, bool bold = false);
 juce::Font monoFont (float pt);
+
+void drawFaceplate (juce::Graphics&, juce::Rectangle<int>);
+void drawControlFace (juce::Graphics&, juce::Rectangle<float>, bool on, bool enabled = true);
 
 /** Radius of the value arc a knob of these bounds draws, so callers can ring it. */
 float knobArcRadius (juce::Rectangle<int> bounds);

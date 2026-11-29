@@ -1,0 +1,31 @@
+<?xml version='1.0' encoding='utf-8'?>
+<PARAMS>
+  <PARAM id="time_ms" value="500" />
+  <PARAM id="time_sync" value="0" />
+  <PARAM id="time_div" value="8" />
+  <PARAM id="time_mode" value="1" />
+  <PARAM id="speed" value="1" />
+  <PARAM id="feedback" value="0.5" />
+  <PARAM id="fb_type" value="0" />
+  <PARAM id="clip_on" value="1" />
+  <PARAM id="clip_thresh" value="-6" />
+  <PARAM id="spacing" value="0" />
+  <PARAM id="eq_on" value="0" />
+  <PARAM id="eq_b1" value="0" />
+  <PARAM id="eq_b2" value="0" />
+  <PARAM id="eq_b3" value="0" />
+  <PARAM id="eq_b4" value="0" />
+  <PARAM id="eq_b5" value="0" />
+  <PARAM id="eq_b6" value="0" />
+  <PARAM id="eq_b7" value="0" />
+  <PARAM id="dry" value="1" />
+  <PARAM id="wet" value="0.5" />
+  <PARAM id="direction" value="0" />
+  <PARAM id="low_cut" value="0" />
+  <PARAM id="high_cut" value="0" />
+  <PARAM id="wow" value="0" />
+  <PARAM id="flutter" value="0" />
+  <PARAM id="motor_ms" value="20" />
+  <PARAM id="splice_ms" value="8" />
+  <PARAM id="saturation" value="1" />
+</PARAMS>

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GraphicEQ.h"
+#include "TapeDSP.h"
 
 namespace vspd
 {
@@ -43,6 +44,8 @@ struct Voice
     float  env = 0.0f;
     float  last[2] { 0.0f, 0.0f };
 
+    TapeFilterState tone[2];
+    TapeClipState saturation[2];
     EqState eqOut, eqRec;         // eqRec: Stable's unity copy, or Reverse Raw's mirror read
 };
 

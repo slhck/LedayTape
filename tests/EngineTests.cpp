@@ -64,6 +64,8 @@ struct Rig
 
     Rig()
     {
+        s.tapeSaturation = false; // baseline tests use the original feedback timing
+        s.timeMode = TimeMode::Regrid;
         s.dry = 0.0f;
         s.wet = 1.0f;
         s.feedback = 0.5f;
@@ -188,7 +190,7 @@ void testRawSpeedUp()
     // rep k starts at kT and the event lands at T/2 / 2^k inside it
     for (int k = 1; k <= 3; ++k)
     {
-        const int hit = r.firstNonZero (k * T + 1, (k + 1) * T, 1.0e-4f);
+        const int hit = r.peakIndex (k * T + 1, (k + 1) * T);
         const int expected = k * T + (T / 2) / (1 << k);
         check (hit >= 0, "repetition present");
         if (hit >= 0) checkNear (hit, expected, 4.0, "raw r=2 compresses toward the boundary");
@@ -212,7 +214,7 @@ void testStableConstantDuration()
     const int expected = T / 2 / 2;
     for (int k = 1; k <= 3; ++k)
     {
-        const int hit = r.firstNonZero (k * T + 1, (k + 1) * T, 1.0e-4f);
+        const int hit = r.peakIndex (k * T + 1, (k + 1) * T);
         check (hit >= 0, "repetition present");
         if (hit >= 0) checkNear (hit - k * T, expected, 4.0, "stable keeps the same offset");
     }
@@ -244,7 +246,7 @@ void testVoiceAndBufferLimits()
     r.s.timeMs = 60.0;
     r.apply();
 
-    r.run ((int) (kSr * 20), [] (int i) { return 0.2f * std::sin (i * 0.01f); });
+    r.run ((int) (kSr * 20), [] (int i) { return 0.2f * std::sin ((float) i * 0.01f); });
 
     check (r.engine.maxConcurrentVoices() <= kMaxVoices, "voice count never exceeds kMaxVoices");
     check (! r.engine.readOverrun(), "no read past written length");
@@ -259,7 +261,7 @@ void testSpeedSweep()
     r.s.speed = 0.25;
     r.apply();
 
-    r.run ((int) (kSr * 2), [] (int i) { return 0.3f * std::sin (i * 0.02f); });
+    r.run ((int) (kSr * 2), [] (int i) { return 0.3f * std::sin ((float) i * 0.02f); });
 
     // sweep 0.25 -> 4 over 4 seconds
     const int sweepLen = (int) (kSr * 4);
@@ -270,7 +272,7 @@ void testSpeedSweep()
         r.s.speed = std::pow (2.0, -2.0 + 4.0 * p);
         r.apply();
         r.run (juce::jmin (kBlock, sweepLen - done),
-               [] (int i) { return 0.3f * std::sin (i * 0.02f); });
+               [] (int i) { return 0.3f * std::sin ((float) i * 0.02f); });
     }
 
     check (r.allFinite(), "no NaN after a 0.25 -> 4 sweep");
@@ -291,12 +293,12 @@ void testRegridShrink()
     r.s.timeMode = TimeMode::Regrid;
     r.apply();
 
-    r.run ((int) (kSr * 1.0), [] (int i) { return 0.3f * std::sin (i * 0.01f); });
+    r.run ((int) (kSr * 1.0), [] (int i) { return 0.3f * std::sin ((float) i * 0.01f); });
 
     r.s.timeMs = 200.0;
     r.apply();
     const int before = r.written;
-    r.run ((int) (kSr * 2.0), [] (int i) { return 0.3f * std::sin (i * 0.01f); });
+    r.run ((int) (kSr * 2.0), [] (int i) { return 0.3f * std::sin ((float) i * 0.01f); });
 
     // a boundary must have happened within one new period (200 ms)
     checkNear (r.engine.getEffectiveTimeSamples(), 0.2 * kSr, 1.0, "regrid snaps T immediately");
@@ -349,7 +351,7 @@ void testBendDrag()
     r.s.speed = 1.0;
     r.s.feedback = 0.5f;
     r.apply();
-    r.run ((int) kSr, [] (int i) { return 0.3f * std::sin (i * 0.05f); });
+    r.run ((int) kSr, [] (int i) { return 0.3f * std::sin ((float) i * 0.05f); });
 
     // 500 -> 400 ms over one second: a 0.1 s move per 1 s of audio, so the honest doppler
     // is m = 1.1. Anything near the 4x rate limit is the staircase leaking through.
@@ -364,7 +366,7 @@ void testBendDrag()
         r.apply();
         for (int c = 0; c < perStep; ++c)
         {
-            r.run (chunk, [] (int i) { return 0.3f * std::sin (i * 0.05f); });
+            r.run (chunk, [] (int i) { return 0.3f * std::sin ((float) i * 0.05f); });
             minM = juce::jmin (minM, r.engine.getBendFactor());
             maxM = juce::jmax (maxM, r.engine.getBendFactor());
         }
@@ -374,7 +376,7 @@ void testBendDrag()
     check (minM >= 0.99, "and never lurches back the other way");
     check (r.allFinite(), "finite through the drag");
 
-    r.run ((int) (kSr * 0.5), [] (int i) { return 0.3f * std::sin (i * 0.05f); });
+    r.run ((int) (kSr * 0.5), [] (int i) { return 0.3f * std::sin ((float) i * 0.05f); });
     checkNear (r.engine.getBendFactor(), 1.0, 1.0e-9, "settles back to unity after the drag");
     checkNear (r.engine.getEffectiveTimeSamples(), 0.4 * kSr, 1.0, "and lands on the new time");
 }
@@ -484,7 +486,7 @@ void testClipThreshold()
         r.s.dry = 0.0f;
         r.s.wet = 1.0f;
         r.apply();
-        r.run ((int) (kSr * 2), [] (int i) { return i < 2000 ? 0.9f * std::sin (i * 0.05f) : 0.0f; });
+        r.run ((int) (kSr * 2), [] (int i) { return i < 2000 ? 0.9f * std::sin ((float) i * 0.05f) : 0.0f; });
         return r.peak (0, r.written);
     };
 
@@ -525,7 +527,7 @@ void testClipThreshold()
         g.s.feedback = 0.9f;
         g.s.timeMs = 60.0;
         g.apply();
-        g.run ((int) (kSr * 0.5), [amp] (int i) { return amp * std::sin (i * 0.05f); });
+        g.run ((int) (kSr * 0.5), [amp] (int i) { return amp * std::sin ((float) i * 0.05f); });
         return g.engine.isClipping();
     };
 
@@ -542,7 +544,7 @@ void testRunawayBounded()
     r.s.timeMs = 120.0;
     r.s.speed = 0.75;
     r.apply();
-    r.run ((int) (kSr * 30), [] (int i) { return 0.4f * std::sin (i * 0.017f); });
+    r.run ((int) (kSr * 30), [] (int i) { return 0.4f * std::sin ((float) i * 0.017f); });
 
     check (r.allFinite(), "fb = 2 stays finite over 30 s");
     check (r.peak (0, r.written) <= kSafetyClamp * (float) kMaxVoices + 1.0f, "runaway stays bounded");
@@ -559,7 +561,7 @@ void testTapeSpacing()
         r.s.feedback = 0.7f;
         r.s.timeMs = 120.0;
         r.apply();
-        r.run ((int) (kSr * 2), [] (int i) { return 0.3f * std::sin (i * 0.01f); });
+        r.run ((int) (kSr * 2), [] (int i) { return 0.3f * std::sin ((float) i * 0.01f); });
         return r.left;
     };
 
@@ -679,10 +681,10 @@ void testEqAccumulates()
     }
 }
 
-void testIntegerRatesAreLossless()
+void testStablePreservesBandwidth()
 {
-    // At r = 2 the read positions are integers, so a 20th-generation repeat keeps its
-    // spectrum. Compare rep 1 and rep 8 peaks of a fixed tone, gain-normalised.
+    // Stable recycles a unity-rate copy. Compare rep 1 and rep 8 peaks of a fixed
+    // tone to check that resampling loss does not accumulate in this mode.
     Rig r;
     r.s.speed = 2.0;
     r.s.feedback = 1.0f;
@@ -698,7 +700,7 @@ void testIntegerRatesAreLossless()
     const float rep1 = r.peak (T + 200, T + T / 2 - 200);
     const float rep8 = r.peak (8 * T + 200, 8 * T + T / 2 - 200);
     check (rep1 > 0.05f, "rep 1 audible");
-    checkNear (rep8 / rep1, 1.0, 0.08, "integer rate: no generational HF loss");
+    checkNear (rep8 / rep1, 1.0, 0.08, "Stable: no generational HF loss");
 }
 
 void testPositionalEnvelope()
@@ -776,7 +778,7 @@ void testUnityAfterSpeedChange()
         r.apply();
 
         const int T = (int) std::round (0.2 * kSr);
-        auto tone = [] (int i) { return 0.4f * (float) std::sin (i * 0.004); };
+        auto tone = [] (int i) { return 0.4f * (float) std::sin ((float) i * 0.004); };
         r.run (T * 6, tone);
 
         r.s.speed = 1.0;
@@ -816,7 +818,7 @@ void testChainSpacing()
         r.s.feedback = 0.7f;
         r.s.clip = false;
         r.apply();
-        r.run ((int) (kSr * 1.0), [] (int i) { return 0.3f * (float) std::sin (i * 0.01); });
+        r.run ((int) (kSr * 1.0), [] (int i) { return 0.3f * (float) std::sin ((float) i * 0.01); });
         return r.left;
     };
 
@@ -854,7 +856,7 @@ void testChainSpacing()
         r.s.speed = speed;
         r.s.feedback = 0.9f;
         r.apply();
-        r.run ((int) (kSr * 6), [] (int i) { return 0.4f * (float) std::sin (i * 0.02); });
+        r.run ((int) (kSr * 6), [] (int i) { return 0.4f * (float) std::sin ((float) i * 0.02); });
 
         check (r.allFinite(), "chain stays finite at every speed");
         checkNear (r.engine.getPeriodMs(), 100.0, 1.0e-6, "the period is always the knob");
@@ -941,7 +943,7 @@ void testChainRepetitionsAccelerateAndStop()
 
     const int T = (int) std::round (0.1 * kSr);
     const int burst = T / 10;
-    r.run (T, [burst] (int i) { return i < burst ? 0.4f * (float) std::sin (i * 0.05) : 0.0f; });
+    r.run (T, [burst] (int i) { return i < burst ? 0.4f * (float) std::sin ((float) i * 0.05) : 0.0f; });
     r.runSilence (T * 5);
 
     const int starts[] { T, T + T / 2, T + T / 2 + T / 4, T + T / 2 + T / 4 + T / 8 };
@@ -988,7 +990,7 @@ void testChainSeamsDoNotStep()
 {
     // at r = 1 only a forward seam between two equally long windows may skip its fade;
     // a reversed repetition, a regrid and a fractional sync period all have to fade instead
-    auto sine = [] (int i) { return 0.3f * (float) std::sin (i * 0.01); };
+    auto sine = [] (int i) { return 0.3f * (float) std::sin ((float) i * 0.01); };
     constexpr double kMaxSeamStep = 0.03;
 
     for (auto dir : { Direction::Reverse, Direction::Alternate })
@@ -1061,7 +1063,7 @@ void testChainFeedbackModeSwitch()
         r.s.direction = dir;
         r.s.speed = 4.0;
         r.s.feedback = 0.95f;
-        r.run ((int) (kSr * 40.35), [] (int i) { return 0.1f * (float) std::sin (i * 0.02); });
+        r.run ((int) (kSr * 40.35), [] (int i) { return 0.1f * (float) std::sin ((float) i * 0.02); });
 
         const int mark = r.written;
         r.s.fbType = FbType::Raw;
@@ -1074,7 +1076,7 @@ void testChainFeedbackModeSwitch()
 
 void testChainUnityAfterSpeedChange()
 {
-    auto tone = [] (int i) { return 0.1f * (float) std::sin (i * 0.01); };
+    auto tone = [] (int i) { return 0.1f * (float) std::sin ((float) i * 0.01); };
     for (auto type : { FbType::Raw, FbType::Stable })
         for (double from : { 0.25, 0.5, 0.8, 1.5, 2.0, 4.0 })
         {
@@ -1150,7 +1152,7 @@ void testNoAllocationInProcess()
 
         for (int i = 0; i < kBlock; ++i)
         {
-            const float x = 0.3f * std::sin ((b * kBlock + i) * 0.01f);
+            const float x = 0.3f * std::sin ((float) (b * kBlock + i) * 0.01f);
             buf.setSample (0, i, x);
             buf.setSample (1, i, x);
         }
@@ -1185,7 +1187,7 @@ void testTapeReplaysWholeWindow()
     int gen = 0;
     for (int done = 0; done < (int) (kSr * 120); done += kBlock)
     {
-        r.run (kBlock, [] (int i) { return 0.3f * (float) std::sin (i * 0.01); });
+        r.run (kBlock, [] (int i) { return 0.3f * (float) std::sin ((float) i * 0.01); });
         const int p = r.engine.getPeriodSamples();
         if (p == lastPeriod) continue;
         lastPeriod = p;
@@ -1343,7 +1345,7 @@ void testMonoAndBlockSizes()
             {
                 for (int ch = 0; ch < nch; ++ch)
                     for (int i = 0; i < block; ++i)
-                        buf.setSample (ch, i, 0.3f * std::sin ((b * block + i) * 0.01f));
+                        buf.setSample (ch, i, 0.3f * std::sin ((float) (b * block + i) * 0.01f));
                 e.process (buf);
                 for (int ch = 0; ch < nch; ++ch)
                     for (int i = 0; i < block; ++i)
@@ -1434,7 +1436,7 @@ void testAlternateFlipsEveryOtherRepetition()
 
 void testAlternateStableIsLossless()
 {
-    auto sig = [] (int i) { return 0.5f * std::sin (i * 0.011f) * std::cos (i * 0.0031f); };
+    auto sig = [] (int i) { return 0.5f * std::sin ((float) i * 0.011f) * std::cos ((float) i * 0.0031f); };
 
     Rig r;
     r.s.speed = 1.0;
@@ -1467,7 +1469,7 @@ void testReverseStaysInsideWhatIsWritten()
     bool inRange = true;
     for (int b = 0; b < 40; ++b)
     {
-        r.run (kRevT / 4, [] (int i) { return 0.3f * std::sin (i * 0.02f); });
+        r.run (kRevT / 4, [] (int i) { return 0.3f * std::sin ((float) i * 0.02f); });
 
         for (int i = 0; i < kMaxVoices; ++i)
         {
@@ -1485,7 +1487,7 @@ void testReverseStaysInsideWhatIsWritten()
 
 void testDirectionSwitchIsClickFree()
 {
-    auto tone = [] (int i) { return 0.4f * std::sin (i * 0.017f); };
+    auto tone = [] (int i) { return 0.4f * std::sin ((float) i * 0.017f); };
 
     for (double speed : { 1.0, 0.5 })
     {
@@ -1513,10 +1515,178 @@ void testDirectionSwitchIsClickFree()
 }
 } // namespace
 
+namespace
+{
+double toneAmplitude (const std::vector<float>& signal, int first, int length, double hz)
+{
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < length; ++i)
+    {
+        const double phase = 2.0 * juce::MathConstants<double>::pi * hz * i / kSr;
+        re += signal[(size_t) (first + i)] * std::cos (phase);
+        im += signal[(size_t) (first + i)] * std::sin (phase);
+    }
+    return 2.0 * std::hypot (re, im) / length;
+}
+
+void testAliasRejection()
+{
+    for (auto spacing : { Spacing::Grid, Spacing::Tape, Spacing::Chain })
+        for (auto direction : { Direction::Forward, Direction::Reverse })
+            for (double rate : { 2.0, 4.0 })
+            {
+                Rig r;
+                r.s.speed = rate;
+                r.s.feedback = 0.0f;
+                r.s.clip = false;
+                r.s.spacing = spacing;
+                r.s.direction = direction;
+                r.apply();
+                r.engine.prepare (kSr, kBlock, 2);
+                const double inputHz = rate < 3.0 ? 18000.0 : 10000.0;
+                const double aliasHz = rate < 3.0 ? 12000.0 : 8000.0;
+                r.run (4800, [inputHz] (int i) { return 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * inputHz * i / kSr); });
+                r.runSilence (4800);
+                const double amplitude = toneAmplitude (r.left, 5100, 600, aliasHz);
+                std::printf ("     mode %d direction %d %.0fx alias %.1f dB\n", (int) spacing, (int) direction, rate,
+                             20.0 * std::log10 (juce::jmax (amplitude / 0.2, 1.0e-12)));
+                check (amplitude < 0.0002, "speed-up aliases suppressed by at least 60 dB");
+            }
+
+    PlaybackResampler resampler;
+    resampler.prepare();
+    PlaybackPyramid pyramid;
+    juce::AudioBuffer<float> source (1, 960000);
+    for (int i = 0; i < source.getNumSamples(); ++i)
+        source.setSample (0, i, 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 10000.0 * i / kSr));
+    pyramid.prepare (source.getNumSamples(), 1);
+    pyramid.update (source, source.getNumSamples());
+    for (double rate : { 16.0, 64.0, 256.0, 4096.0 })
+    {
+        double peak = 0.0;
+        for (int i = 0; i < 80; ++i)
+            peak = juce::jmax (peak, (double) std::abs (resampler.read (source, pyramid, 250000.0 + rate * i, rate, 0, 0, source.getNumSamples())));
+        check (peak < 0.0002, "late Raw Chain rates remain band-limited");
+    }
+    juce::AudioBuffer<float> circular (1, 32768), reference (1, 80000);
+    PlaybackPyramid circularPyramid, referencePyramid;
+    circularPyramid.prepare (circular.getNumSamples(), 1);
+    referencePyramid.prepare (reference.getNumSamples(), 1);
+    for (int i = 0; i < reference.getNumSamples(); ++i)
+    {
+        const float x = 0.2f * (float) std::sin (i * 0.04);
+        reference.setSample (0, i, x);
+        circular.setSample (0, i % circular.getNumSamples(), x);
+        circularPyramid.update (circular, i + 1);
+    }
+    referencePyramid.update (reference, reference.getNumSamples());
+    for (int i = 0; i < 400; ++i)
+    {
+        const double position = 65000.0 + i * 4.0;
+        checkNear (resampler.read (circular, circularPyramid, position, 4.0, 0, 64000, 72000),
+                   resampler.read (reference, referencePyramid, position, 4.0, 0, 64000, 72000), 1.0e-6,
+                   "octave history stays aligned across ring wraps");
+    }
+    circularPyramid.reset();
+    for (int i = 0; i < 1024; ++i)
+    {
+        circular.setSample (0, i, 0.0f);
+        circularPyramid.update (circular, i + 1);
+    }
+    checkNear (resampler.read (circular, circularPyramid, 256.5, 2.0, 0, 0, 1024), 0.0, 1.0e-9,
+               "reset cannot replay stale octave samples");
+
+    Rig chain;
+    chain.s.spacing = Spacing::Chain;
+    chain.s.speed = 2.0;
+    chain.s.feedback = 1.0f;
+    chain.s.clip = false;
+    chain.apply();
+    chain.engine.prepare (kSr, kBlock, 2);
+    chain.run (4800, [] (int i) { return 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 10000.0 * i / kSr); });
+    chain.runSilence (9600);
+    check (toneAmplitude (chain.left, 7400, 600, 8000.0) < 0.0002,
+           "Raw Chain's second repetition filters its effective 4x rate");
+
+}
+
+void testTapeControls()
+{
+    TapeClipState saturation;
+    const auto kernel = TapeClipState::makeKernel();
+    std::vector<float> classic, tape;
+    for (int i = 0; i < 12000; ++i)
+    {
+        const float x = 0.9f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 10000.0 * i / kSr);
+        classic.push_back (softClip (x, true, 0.2f));
+        tape.push_back (saturation.process (x, true, 1.0f, kernel,
+            [] (float v) { return softClip (v, true, 0.2f); }));
+    }
+    const double classicAlias = toneAmplitude (classic, 6000, 6000, 18000.0);
+    const double tapeAlias = toneAmplitude (tape, 6000, 6000, 18000.0);
+    std::printf ("     tape saturation alias improvement %.1f dB\n", 20.0 * std::log10 (classicAlias / tapeAlias));
+    check (tapeAlias < classicAlias * 0.1, "oversampling reduces the folded third harmonic by at least 20 dB");
+
+    auto level = [] (double hz, float lowCut, float highCut, int rep)
+    {
+        Rig r;
+        r.s.feedback = 0.8f;
+        r.s.clip = false;
+        r.s.lowCutHz = lowCut;
+        r.s.highCutHz = highCut;
+        r.apply();
+        r.engine.prepare (kSr, kBlock, 2);
+        r.run (4800, [hz] (int i) { return 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / kSr); });
+        r.runSilence (4800 * 4);
+        return toneAmplitude (r.left, rep * 4800 + 600, 2400, hz);
+    };
+    check (level (10000.0, 0.0f, 3000.0f, 3) < level (10000.0, 0.0f, 3000.0f, 2) * 0.5,
+           "high-cut loss accumulates in the feedback path");
+    check (level (40.0, 200.0f, 0.0f, 3) < level (40.0, 0.0f, 0.0f, 3) * 0.1,
+           "low cut removes feedback rumble");
+
+    auto advance = [] (double motorMs, float wow, double target)
+    {
+        Rig rig;
+        rig.s.timeMs = 500.0;
+        rig.s.feedback = 0.0f;
+        rig.s.motorMs = motorMs;
+        rig.s.wow = wow;
+        rig.apply();
+        rig.engine.prepare (kSr, kBlock, 2);
+        rig.run (24512, [] (int) { return 0.1f; });
+        const double before = rig.engine.getVoice (0).pOut;
+        rig.s.speed = target;
+        rig.run (4800, [] (int) { return 0.1f; });
+        return rig.engine.getVoice (0).pOut - before;
+    };
+    check (advance (300.0, 0.0f, 2.0) < advance (1.0, 0.0f, 2.0) * 0.7,
+           "motor glide slows an actual read-head transition");
+    check (std::abs (advance (20.0, 30.0f, 1.0) - 4800.0) > 2.0,
+           "wow changes playback position at a fixed speed setting");
+
+    Rig r;
+    r.s.tapeSaturation = true;
+    r.s.wow = 20.0f;
+    r.s.flutter = 8.0f;
+    r.s.motorMs = 300.0;
+    r.s.spliceMs = 30.0;
+    r.s.feedback = 1.6f;
+    r.apply();
+    r.engine.prepare (kSr, kBlock, 2);
+    r.run (4800, [] (int i) { return 0.8f * (float) std::sin ((double) i * 0.03); });
+    r.s.speed = 0.5;
+    r.runSilence (48000);
+    check (r.allFinite() && r.peak (0, r.written) < 4.0f, "tape saturation bounds a modulated runaway");
+}
+}
+
 int main()
 {
     std::printf ("VarispeedDelay engine tests\n");
 
+    test ("band-limited playback", testAliasRejection);
+    test ("tape controls", testTapeControls);
     test ("unity speed, zero feedback -> clean delay of exactly T", testUnityDelay);
     test ("raw r=2 compresses each generation toward the boundary", testRawSpeedUp);
     test ("stable keeps every repetition at the same speed", testStableConstantDuration);
@@ -1534,7 +1704,7 @@ int main()
     test ("TAPE spacing", testTapeSpacing);
     test ("sync boundaries at fractional bpm", testSyncBoundaries);
     test ("EQ accumulates, rep 1 already filtered", testEqAccumulates);
-    test ("integer rates are lossless", testIntegerRatesAreLossless);
+    test ("Stable preserves bandwidth between repetitions", testStablePreservesBandwidth);
     test ("positional envelope un-fades", testPositionalEnvelope);
     test ("no splice at the input/recycle join", testNoSpliceInsideGeneration);
     test ("unity is clean after a speed change", testUnityAfterSpeedChange);

@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "SpeedText.h"
 
 using namespace vspd;
 
@@ -51,7 +52,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::cre
 
     layout.add (std::make_unique<Choice> (
         juce::ParameterID { pid::timeMode, 1 }, "Time Mode",
-        juce::StringArray { "Regrid", "Bend" }, 0));
+        juce::StringArray { "Regrid", "Bend" }, 1));
 
     juce::NormalisableRange<float> speedRange (
         (float) kMinSpeed, (float) kMaxSpeed,
@@ -61,7 +62,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::cre
 
     layout.add (std::make_unique<Float> (
         juce::ParameterID { pid::speed, 1 }, "Speed", speedRange, 1.0f,
-        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 3) + "x"; })));
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 3) + "x"; })
+            .withValueFromStringFunction ([] (const juce::String& text) { return parseSpeed (text).value_or (1.0f); })));
 
     layout.add (std::make_unique<Float> (
         juce::ParameterID { pid::feedback, 1 }, "Feedback",
@@ -110,6 +112,36 @@ juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::cre
         juce::ParameterID { pid::direction, 1 }, "Direction",
         juce::StringArray { "Forward", "Reverse", "Alternate" }, 0));
 
+
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::lowCut, 1 }, "Low Cut",
+        juce::NormalisableRange<float> (0.0f, 500.0f, 0.0f, 0.5f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " Hz"; })));
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::highCut, 1 }, "High Cut",
+        juce::NormalisableRange<float> (0.0f, 20000.0f, 0.0f, 0.5f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " Hz"; })));
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::wow, 1 }, "Wow",
+        juce::NormalisableRange<float> (0.0f, 30.0f, 0.0f, 0.5f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " cents"; })));
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::flutter, 1 }, "Flutter",
+        juce::NormalisableRange<float> (0.0f, 15.0f, 0.0f, 0.5f), 0.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " cents"; })));
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::motor, 1 }, "Motor Glide",
+        juce::NormalisableRange<float> (1.0f, 1000.0f, 0.0f, 0.5f), 20.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " ms"; })));
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::splice, 1 }, "Splice",
+        juce::NormalisableRange<float> (0.25f, 50.0f, 0.0f, 0.5f), 8.0f,
+        Attr().withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " ms"; })));
+
+    layout.add (std::make_unique<Choice> (
+        juce::ParameterID { pid::saturation, 1 }, "Saturation",
+        juce::StringArray { "Classic", "Tape" }, 1));
+
     return layout;
 }
 
@@ -129,6 +161,13 @@ void VarispeedDelayProcessor::cacheParameterPointers()
     pEqOn     = apvts.getRawParameterValue (pid::eqOn);
     pDry      = apvts.getRawParameterValue (pid::dry);
     pWet      = apvts.getRawParameterValue (pid::wet);
+    pLowCut = apvts.getRawParameterValue (pid::lowCut);
+    pHighCut = apvts.getRawParameterValue (pid::highCut);
+    pWow = apvts.getRawParameterValue (pid::wow);
+    pFlutter = apvts.getRawParameterValue (pid::flutter);
+    pMotor = apvts.getRawParameterValue (pid::motor);
+    pSplice = apvts.getRawParameterValue (pid::splice);
+    pSaturation = apvts.getRawParameterValue (pid::saturation);
     for (int i = 0; i < kNumEqBands; ++i)
         pEqBand[i] = apvts.getRawParameterValue (pid::eqBand (i));
 }
@@ -156,6 +195,13 @@ void VarispeedDelayProcessor::pushSettings()
     s.divIndex = (int) pTimeDiv->load();
     s.timeMode = pTimeMode->load() > 0.5f ? TimeMode::Bend : TimeMode::Regrid;
     s.speed    = (double) pSpeed->load();
+    s.lowCutHz = pLowCut->load();
+    s.highCutHz = pHighCut->load();
+    s.wow = pWow->load();
+    s.flutter = pFlutter->load();
+    s.motorMs = pMotor->load();
+    s.spliceMs = pSplice->load();
+    s.tapeSaturation = pSaturation->load() > 0.5f;
     s.feedback = pFeedback->load();
     s.fbType   = pFbType->load() > 0.5f ? FbType::Stable : FbType::Raw;
     s.clip     = pClip->load() > 0.5f;
@@ -245,7 +291,22 @@ void VarispeedDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
 void VarispeedDelayProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    {
+        auto state = juce::ValueTree::fromXml (*xml);
+        if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
+        // Older sessions must not inherit tape settings from the preceding state.
+        for (auto* id : { pid::lowCut, pid::highCut, pid::wow, pid::flutter,
+                          pid::motor, pid::splice, pid::saturation })
+            if (! state.getChildWithProperty ("id", id).isValid())
+            {
+                auto* parameter = apvts.getParameter (id);
+                juce::ValueTree child ("PARAM");
+                child.setProperty ("id", id, nullptr);
+                child.setProperty ("value", parameter->convertFrom0to1 (parameter->getDefaultValue()), nullptr);
+                state.addChild (child, -1, nullptr);
+            }
+        apvts.replaceState (state);
+    }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

@@ -1,185 +1,107 @@
-# Varispeed Delay — UI style guide
+# Interface style
 
-The interface is the "tapedeck" sheet from `design/05-tapedeck.svg` (removed from the tree
-once it was built; it is in git at `2b9c6e2`). This document is the sheet turned into
-rules, so the UI can be extended without going back to the SVG.
+The interface uses a late-1970s studio tape-machine finish: dark brushed metal,
+ivory labels, amber indicators and ribbed black knobs with metal rims.
+[The generated reference](design/vintage-reference.png) guides materials and tone.
+The plugin keeps its own control layout, parameter ranges and labels.
 
-## Canvas
+## Layout
 
-Everything is laid out at **800 x 500**. `EditorContent` is that size and never changes;
-`VarispeedDelayEditor` scales it with one `AffineTransform`, so the footer zoom box and the
-corner resizer only resize the editor. Every coordinate in `resized()` and `paint()` is a
-design-sheet coordinate — no percentages, no `removeFromLeft` chains.
+`EditorContent` uses fixed 800x640 coordinates. The editor scales it with one
+`AffineTransform`. Zoom and corner resizing change the editor size.
 
-Sections are separated by 1 px lines in `divider` at 60 % alpha, not by panels or boxes:
+Section boundaries:
 
-| Line | Extent |
-|---|---|
-| horizontal `y = 38` | full width, under the title row |
-| horizontal `y = 262` | full width, under the three top sections |
-| horizontal `y = 468` | full width, over the footer |
-| vertical `x = 286`, `x = 556` | `y = 44 … 258`, splitting DELAY / SPEED / FEEDBACK |
-| vertical `x = 392` | `y = 268 … 462`, splitting GRAPHIC EQ / OUTPUT |
+- Horizontal rules at y=38, 262, 468 and 608.
+- Delay/Speed/Feedback dividers at x=286 and 556, from y=44 to 258.
+- EQ/Output divider at x=392, from y=268 to 462.
+- EQ centers at x=52+48i. Value fields start at y=297, faders at y=318,
+  frequency labels at baseline 418, axis labels at baseline 440.
+- Tape controls occupy y=468 to 608. Six knobs center at x=58+114i, with
+  labels at y=495, values at y=506 and knobs at y=528. Saturation centers at x=738.
+- The footer controls start at y=616.
 
-## Palette
+Keep switch groups centered on the knob above them. Place static labels directly
+in `paint()` and interactive components in `resized()`.
 
-Names are the constants in `vspd::col` (`src/LookAndFeel.h`). Nothing outside
-`LookAndFeel.cpp` should pick a colour by hex.
+## Materials and colors
 
-| Token | Hex | Used for |
+Colors live in `vspd::col` in `LookAndFeel.h`. Drawing belongs in LookAndFeel.cpp;
+the editor publishes control state.
+
+| Token | Hex | Use |
 |---|---|---|
-| `background` | `#2C3D50` | the whole surface |
-| `divider` | `#46596E` | section rules, at 60 % alpha |
-| `track` | `#26323F` | unfilled slider and knob-arc track, editor background |
-| `panel` | `#3B4F66` | unlit chips, buttons and combo faces |
-| `panelEdge` | `#54697F` | 1 px border on those faces |
-| `accent` | `#6BDD97` | value arcs, slider fills, lit chips, the current division tick |
-| `onAccent` | `#12211A` | text on an `accent` fill |
-| `heading` | `#6FC5E8` | section titles only |
-| `warn` | `#F0705A` | loop-gain overshoot, the clip arc while clipping |
-| `text` | `#EEF4F8` | value readouts |
-| `mid` | `#A7BAC9` | captions, unlit chip labels, the product name |
-| `dim` | `#7F93A5` | secondary readouts, footer, axis labels, inactive values |
-| `knobFace` | `#485D73` | knob face |
-| `knobTop` / `knobBot` | `#5A7189` / `#374A5D` | slider thumb face gradient |
-| `knobEdge` | `#22303E` | 1 px ring around a knob face or thumb |
-| `pointer` | `#E2ECF3` | knob pointer, thumb centre line |
+| background | #28241F | faceplate base |
+| panel | #353029 | unlit control face |
+| panelEdge | #796950 | control borders and highlights |
+| divider | #75634B | section rules |
+| accent | #E6AC53 | active controls and value arcs |
+| onAccent | #251B0F | text on amber |
+| heading | #E6D6B6 | section titles |
+| warn | #EC7353 | loop gain and clip activity |
+| text | #F5E7CC | primary values |
+| mid | #D1C1A4 | captions and control labels |
+| dim | #A99A80 | secondary values and footer |
+| track | #171613 | recessed tracks and text editors |
+| knobFace | #24231F | black knob center |
+| knobTop / knobBot | #C6B48F / #766247 | metal gradient |
+| knobEdge / shadow | #100F0D / #080705 | rims and shadows |
+| metalLight | #D7C6A4 | metal highlights |
+| pointer | #FFF0CE | knob and fader index lines |
 
-Colour carries meaning, so do not decorate with it: **green is a value or an active
-state, cyan is a section title, red is a warning about the signal.** A control that is
-merely selected uses `accent`; a control that is telling you something is wrong uses
-`warn`.
+`assets/faceplate.png` is embedded with `VarispeedDelayAssets` and drawn at 65%
+opacity over the faceplate gradient. Dark header and footer strips separate
+utility controls from the main surface. Screw heads and the outer rim are drawn
+in code. Use restrained gradients for physical depth; keep texture behind text.
 
-**Fills are flat.** Do not add a gradient to anything unless it is explicitly asked for.
-The slider thumb is the one that exists, kept because it is small enough to read as a
-bevel rather than as shading. Depth comes from the flat face plus its 1 px `knobEdge`
-ring, not from a light source.
+Amber means an active state or value. Red means a signal warning. Disabled
+controls use reduced opacity. Avoid decorative indicators that imply audio state.
 
-## Type
+## Type and controls
 
-Two families, both addressed through `uiFont(pt)` / `monoFont(pt)`, which set
-`withPointHeight` so a size in the code is the size on the sheet. `withHeight` would come
-out roughly 15 % small — never use it.
+Use `uiFont(pt)` and `monoFont(pt)`, both based on `withPointHeight`.
+Use `juce::FontOptions`; the float Font constructor is deprecated.
 
-| Role | Font | Notes |
-|---|---|---|
-| product name | `uiFont(10, bold)` in `mid` | tracking 3.4 |
-| section title | `uiFont(14)` in `heading` | tracking 2.6, centred over its section |
-| `GRAPHIC EQ` title | `uiFont(10)` in `heading` | tracking 2.4, left aligned at `x = 24` |
-| control caption | `uiFont(9.5)` in `mid` | centred over its control |
-| primary value | `uiFont(15)` in `text` | 14 for the smaller OUTPUT column |
-| unit suffix | `uiFont(8.5)` in `dim` | drawn after the number, never the same size |
-| chip label | `uiFont(8.5)`, bold when lit | `mid` off, `onAccent` on |
-| button label | `uiFont(9)`, bold when lit | `TextButton`, same colours |
-| secondary readout | `monoFont(7)` or `monoFont(7.5)` in `dim` | BPM, period, semitones, EQ axis |
-| footer | `monoFont(8)` in `dim` at 80 % | |
+- Product name: 10 pt bold, tracking 2.8.
+- Section titles: 12 pt bold, tracking 2.0. Graphic EQ: 10 pt, tracking 2.4.
+- Captions: 9.5 pt. Values: 14-15 pt, units 8.5 pt.
+- Switch labels: 8.5 pt; button labels: 9 pt.
+- Secondary readouts: 7-9.5 pt mono. Footer: 8 pt mono.
 
-Tracked text goes through `drawTracked` / `drawTrackedCentred`; JUCE has no letter spacing
-of its own. Static text is drawn in `paint()` at an explicit baseline, not with `Label`s.
+Tracked text uses `drawTracked` or `drawTrackedCentred`. String literals must
+be ASCII; draw symbols such as the sync note as paths.
 
-**ASCII only in string literals** — see the conventions in `CLAUDE.md`. The tempo-sync
-chip draws its note glyph as a `Path` for exactly this reason.
+Rotary controls use a 270-degree sweep from `kRotaryStart` to `kRotaryEnd`.
+The value arc is 3.5 px thick. The face radius is 0.77 times the arc radius,
+with a shaded metal rim, 48 grip marks and a cream pointer.
+Twenty scale intervals surround the arc, with longer ticks every fifth interval.
 
-## Knobs
+The `"split"` property marks where feedback's value arc becomes red.
+The `"alert"` property turns the arc red while clipping is active.
+Keep these state properties independent of the drawing colors.
 
-A knob is a `ParamSlider` in `RotaryHorizontalVerticalDrag`, drawn by
-`VarispeedLookAndFeel::drawRotarySlider`. The sweep is `kRotaryStart … kRotaryEnd`,
-1.25π to 2.75π — 270°, gap at the bottom.
+`drawControlFace` draws recessed, beveled buttons, switch segments and combo
+faces. Switch segments have a 3 px gap. Standard height is 16 px; tempo controls
+use 22 px. Text and active state must remain readable at 75% zoom.
 
-Anatomy, outward from the centre:
+Vertical faders have a 4 px recessed slot and an 18x10 px metal cap with grip
+lines. Bipolar EQ fills start at the center; Dry/Wet fills start at the bottom.
 
-- **face** — radius `0.77 * arcR`, flat `knobFace`, 1 px `knobEdge` ring.
-- **pointer** — `pointer`, 2 px, rounded, from `0.22` to `0.86` of the face radius.
-- **arc** — radius `arcR`, `kKnobArcThickness` (3.5 px). `track` for the whole sweep, then
-  the value in `accent` over it.
-- **overshoot ring** — radius `arcR + 4.5`, 2 px, `warn` at 55 %, only when the knob
-  publishes a `"split"`.
+## Editing and repainting
 
-Size a knob by choosing `arcR` and deriving the bounds:
+Use ValueField for editable numbers. Its label text includes the unit because
+that text seeds the editor. Supply `onEdit` when the parameter cannot parse the
+unit; delay time and speed already do this.
 
-```
-side = 2 * arcR + kKnobArcThickness + 2 * kKnobInset      // = 2 * arcR + 17.5
-```
+- Click a value to type it.
+- Shift-drag for fine control.
+- Double-click to restore the default.
+- Hover for help in the single-line footer.
 
-`kKnobInset` (7 px) is the margin that keeps the overshoot ring inside the component. The
-shipped radii are 31.25 (delay), 38.25 (speed, feedback) and 33.25 (clip threshold).
+The time knob uses custom attachments. In sync mode, `snapValue` selects the
+note division while the knob stays on a millisecond scale. Incoming parameter
+updates are ignored during dragging.
 
-Two component properties let the editor change a knob's meaning without teaching it about
-colour:
-
-- `"split"` — normalised position where the arc stops being `accent` and becomes `warn`.
-  The feedback knob sets it to the feedback at which loop gain reaches 1.
-- `"alert"` — draws the whole value arc in `warn`. The clip knob sets it while clipping.
-
-Add a third only if the same rule applies: **the editor publishes state, the look and feel
-decides what colour that is.**
-
-## Chips, buttons and combos
-
-Corner radius 3 everywhere. Lit means an `accent` fill with `onAccent` text; unlit means a
-`panel` fill with a 1 px `panelEdge` border and `mid` text. Disabled multiplies alpha by
-0.45.
-
-- **`ChoiceSwitch`** — one segment per choice, 3 px apart, so `NO CLIP | CLIP` reads as two
-  buttons rather than one pill. Standard height 16; the tempo row uses 22.
-- **`ToggleChip`** — a single latching chip, text or an icon painter.
-- **`juce::TextButton`** — momentary (`TAP`, `SAVE`) or a shortcut whose toggle state is
-  driven by the parameter (the speed grid).
-- **`juce::ComboBox`** — same face, a stroked chevron 12 px from the right edge, text
-  inset 8 px.
-
-A switch group under a knob is **centred on the knob's centre**, not on its own column.
-
-## Sliders
-
-Vertical only. 3 px `track`, filled in `accent`; the fill starts at the centre when the
-range is bipolar (EQ bands) and at the bottom when it is not (dry, wet). The thumb is
-18 x 7, radius 2, `knobTop → knobBot` gradient, `knobEdge` border, `pointer` centre line at 70 %.
-
-The EQ is a 7-band comb at `x = 52 + 48i`: value field at `y = 300`, slider `(cx-10, 318,
-20, 84)`, frequency label baseline 418, zero line across `y = 360`, `dB` / `Hz` axis
-captions on the baseline at 440.
-
-## Value readouts
-
-Every number is a `ValueField` — a `Label` that paints the number and a smaller `dim` unit,
-and opens an editor on a click. Rules:
-
-- The label's own text is what seeds the editor, so **it carries the unit**. A field whose
-  unit the parameter's `getValueForText` cannot parse needs its own `onEdit`; delay time
-  (ms vs s) and speed (ratio vs semitones) both have one.
-- A readout that is not the target belongs somewhere else. `Delay Time` shows what you
-  dialled; the `period` line under the knob shows what the engine is running.
-- Grey a value to `dim` when something else is driving it — the delay time in sync, an EQ
-  band at 0.
-
-## Interaction
-
-Uniform across every control, and advertised in the footer when nothing is hovered:
-
-- **click a value to type it**
-- **shift-drag for fine control** — rotaries raise drag sensitivity, linear sliders switch
-  to velocity mode for the duration of the drag
-- **double-click to reset** to the parameter default
-- **hover for help** — `mouseEnter` walks up from the hovered component looking for a
-  `"help"` property, so a child inherits its parent's text. Every control sets one.
-
-The footer is one left-aligned status line, never two. It shows the standing hint, or the
-hovered control's help, or - over the `?` only - that help followed by the technical
-readout (rate, block, device, version, build).
-
-## Painting
-
-`paint()` reads a snapshot that the 30 Hz timer refreshes, and the timer calls `repaint()`
-only when that snapshot changes. Adding a live readout means adding its value to that
-snapshot tuple, not calling `repaint()` from the timer unconditionally.
-
-## Adding a control
-
-1. Place it in `resized()` in design-sheet coordinates; centre switch groups on the knob
-   above them.
-2. Caption in `paint()` with `drawCaption`, at the caption baseline for that section.
-3. Give it a `"help"` string.
-4. If it has a number, use a `ValueField` and check the parameter can parse its own unit.
-5. If it needs a colour the look and feel does not already have, add a token to
-   `vspd::col` and use it there — not a literal at the call site.
+Paint from the snapshot refreshed by the 30 Hz timer. Add live readouts to that
+snapshot and repaint only on changes. Every control needs a `"help"` property.
+Check new drawing with the offscreen screenshot tool at 75%, 100% and 200% sizes.

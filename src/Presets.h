@@ -27,7 +27,7 @@ public:
     void resetToDefaults();
 
 private:
-    struct Entry { juce::String name; juce::ValueTree tree; };
+    struct Entry { juce::String name, fileName; juce::ValueTree tree; };
 
     juce::AudioProcessorValueTreeState& apvts;
     juce::Array<Entry> embedded;

@@ -1,4 +1,6 @@
 #include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "SpeedText.h"
 
 #include <atomic>
 #include <cstdio>
@@ -102,6 +104,62 @@ void testEmbeddedPresetsAreCurrent()
         check (name.isNotEmpty(), "preset " + juce::String (i) + " has a name");
         check (pm.apply (i), name + " applies");
         check (treeIds (pm.capture()) == ids, name + " parameter IDs match the registered set");
+    }
+}
+
+void testFactoryPrograms()
+{
+    VarispeedDelayProcessor p;
+    auto& state = p.getAPVTS();
+    const char* names[] { "Default", "Warm Tape", "Slapback", "Dark Dub", "Dotted Eighth",
+                          "Worn Tape", "Half Speed Wash", "Rising Fifths", "Reverse Bloom" };
+    check (p.getNumPrograms() == (int) std::size (names), "all factory programs are embedded");
+    check (state.getRawParameterValue (pid::saturation)->load() > 0.5f, "Tape saturation is the startup default");
+    check (state.getRawParameterValue (pid::timeMode)->load() > 0.5f, "BEND is the startup default");
+    for (int i = 0; i < p.getNumPrograms(); ++i)
+    {
+        if (i < (int) std::size (names))
+            check (p.getProgramName (i) == names[i], "program order follows numbered preset files");
+        p.setCurrentProgram (i);
+        check (p.getCurrentProgram() == i, "host program selection is retained");
+        check (state.getRawParameterValue (pid::saturation)->load() > 0.5f, "factory programs use Tape saturation");
+        if (i > 0)
+        {
+            check (state.getRawParameterValue (pid::highCut)->load() > 0.0f, "effect presets use feedback high cut");
+            check (state.getRawParameterValue (pid::timeMode)->load() > 0.5f, "effect presets bend time changes");
+        }
+        else
+            for (auto* parameter : p.getParameters())
+                if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+                    check (std::abs (ranged->getValue() - ranged->getDefaultValue()) < 1.0e-6f,
+                           ranged->paramID + " matches the Default program");
+
+        p.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        bool finite = true;
+        float peak = 0.0f;
+        double tailEnergy = 0.0;
+        for (int block = 0; block < 188; ++block)
+        {
+            for (int j = 0; j < 512; ++j)
+            {
+                const double time = (block * 512 + j) / 48000.0;
+                const float input = time < 0.2 ? (float) (0.5 * std::exp (-12.0 * time)
+                    * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * time)) : 0.0f;
+                for (int ch = 0; ch < 2; ++ch) buffer.setSample (ch, j, input);
+            }
+            p.processBlock (buffer, midi);
+            for (int j = 0; j < 512; ++j)
+            {
+                const float sample = buffer.getSample (0, j);
+                finite = finite && std::isfinite (sample);
+                peak = juce::jmax (peak, std::abs (sample));
+                if (block > 24) tailEnergy += (double) sample * sample;
+            }
+        }
+        check (finite && peak < 2.0f, p.getProgramName (i) + " renders a bounded signal");
+        check (tailEnergy > 1.0e-6, p.getProgramName (i) + " produces an audible delay tail");
     }
 }
 
@@ -210,7 +268,7 @@ void testProcessorBasics()
     {
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
-                buf.setSample (ch, i, 0.3f * std::sin ((b * 512 + i) * 0.01f));
+                buf.setSample (ch, i, 0.3f * std::sin ((float) (b * 512 + i) * 0.01f));
         p.processBlock (buf, midi);
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
@@ -223,6 +281,9 @@ void testProcessBlockDoesNotAllocate()
     VarispeedDelayProcessor p;
     FakePlayHead playHead;
     p.setPlayHead (&playHead);
+    p.getAPVTS().getParameter (pid::saturation)->setValue (1.0f);
+    p.getAPVTS().getParameter (pid::wow)->setValue (0.5f);
+    p.getAPVTS().getParameter (pid::highCut)->setValue (0.5f);
     p.prepareToPlay (48000.0, 512);
 
     juce::AudioBuffer<float> buf (2, 512);
@@ -248,7 +309,7 @@ void testProcessBlockDoesNotAllocate()
 
         for (int ch = 0; ch < 2; ++ch)
             for (int i = 0; i < 512; ++i)
-                buf.setSample (ch, i, 0.3f * std::sin ((b * 512 + i) * 0.01f));
+                buf.setSample (ch, i, 0.3f * std::sin ((float) (b * 512 + i) * 0.01f));
 
         p.processBlock (buf, midi);
         (void) p.getTailLengthSeconds();
@@ -260,12 +321,65 @@ void testProcessBlockDoesNotAllocate()
 }
 } // namespace
 
+namespace
+{
+void testLegacyTapeDefaults()
+{
+    VarispeedDelayProcessor p;
+    auto legacy = p.getAPVTS().copyState();
+    const char* ids[] { pid::lowCut, pid::highCut, pid::wow, pid::flutter,
+                       pid::motor, pid::splice, pid::saturation };
+    for (auto* id : ids)
+    {
+        legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
+        p.getAPVTS().getParameter (id)->setValueNotifyingHost (0.9f);
+    }
+    juce::MemoryBlock binary;
+    juce::AudioProcessor::copyXmlToBinary (*legacy.createXml(), binary);
+    p.setStateInformation (binary.getData(), (int) binary.getSize());
+    for (auto* id : ids)
+    {
+        auto* parameter = p.getAPVTS().getParameter (id);
+        check (std::abs (parameter->getValue() - parameter->getDefaultValue()) < 1.0e-6f,
+               juce::String (id) + " defaults when loading a legacy session");
+    }
+}
+
+void testSpeedEntry()
+{
+    check (vspd::parseSpeed ("1/2").value_or (0.0f) == 0.5f, "fraction selects half speed");
+    check (vspd::parseSpeed ("1/4 x").value_or (0.0f) == 0.25f, "fraction with unit selects quarter speed");
+    check (vspd::parseSpeed ("-12s").value_or (0.0f) == 0.5f, "semitones select half speed");
+    for (auto* text : { "", "garbage", "1/0", "1/2/3", "NaN", "inf", "0", "-2", "2oops" })
+        check (! vspd::parseSpeed (text).has_value(), juce::String ("reject ") + text);
+    VarispeedDelayProcessor p;
+    EditorContent editor (p);
+    auto* parameter = p.getAPVTS().getParameter (pid::speed);
+    for (auto* child : editor.getChildren())
+        if (auto* field = dynamic_cast<ValueField*> (child))
+            if (field->getProperties()["help"].toString().startsWith ("Tape speed - type"))
+            {
+                field->onEdit ("1/2");
+                check (std::abs (parameter->convertFrom0to1 (parameter->getValue()) - 0.5f) < 1.0e-6f,
+                       "editor applies fraction");
+                field->onEdit ("garbage");
+                check (std::abs (parameter->convertFrom0to1 (parameter->getValue()) - 0.5f) < 1.0e-6f,
+                       "editor leaves speed unchanged on invalid text");
+            }
+    check (std::abs (parameter->convertFrom0to1 (parameter->getValueForText ("1/2")) - 0.5f) < 1.0e-6f,
+           "host and editor accept the same fraction syntax");
+}
+}
+
 int main()
 {
     const juce::ScopedJuceInitialiser_GUI juceInit;
 
     std::printf ("VarispeedDelay preset / parameter tests\n");
 
+    test ("factory programs", testFactoryPrograms);
+    test ("legacy tape defaults", testLegacyTapeDefaults);
+    test ("speed entry", testSpeedEntry);
     test ("embedded presets parse and match the registered parameter set", testEmbeddedPresetsAreCurrent);
     test ("apply -> capture round trip", testRoundTrip);
     test ("reset-then-overlay leaves nothing of the previous preset", testNoPresetBleed);

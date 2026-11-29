@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "BuildDate.h"
+#include "SpeedText.h"
 
 #if JucePlugin_Build_Standalone
  #include <juce_audio_devices/juce_audio_devices.h>
@@ -11,7 +12,7 @@ using namespace vspd;
 
 namespace
 {
-constexpr int kDesignW = 800, kDesignH = 500;
+constexpr int kDesignW = 800, kDesignH = 640;
 constexpr float kSwitchGap = 3.0f;
 
 const char* const kDefaultHint = "shift-drag fine  .  double-click reset  .  type values";
@@ -81,20 +82,13 @@ void drawMono (juce::Graphics& g, const juce::String& t, float centreX, float ba
 void drawSectionTitle (juce::Graphics& g, const juce::String& t, float centreX, float baseline)
 {
     g.setColour (juce::Colour (col::heading));
-    drawTrackedCentred (g, uiFont (14.0f), t, centreX, baseline, 2.6f);
+    drawTrackedCentred (g, uiFont (12.0f, true), t, centreX, baseline, 2.0f);
 }
 
 void drawSwitchSegment (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& t,
                         bool on, bool enabled)
 {
-    g.setColour (juce::Colour (on ? col::accent : col::panel)
-                   .withAlpha (enabled ? 1.0f : 0.45f));
-    g.fillRoundedRectangle (r, 3.0f);
-    if (! on)
-    {
-        g.setColour (juce::Colour (col::panelEdge).withAlpha (enabled ? 1.0f : 0.45f));
-        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
-    }
+    drawControlFace (g, r, on, enabled);
     if (t.isEmpty()) return;
     g.setFont (uiFont (8.5f, on));
     g.setColour (juce::Colour (on ? col::onAccent : col::mid).withAlpha (enabled ? 1.0f : 0.45f));
@@ -368,7 +362,7 @@ void EditorContent::buildControls()
     timeField     = field (pid::timeMs,   15.0f, 8.5f,
         "Delay time - click to type a value, in ms or with an s suffix for seconds");
     speedField    = field (pid::speed,    15.0f, 8.5f,
-        "Tape speed - type a ratio like 1.5, or semitones like +7s");
+        "Tape speed - type 1.5, a fraction like 1/2, or semitones like +7s");
     feedbackField = field (pid::feedback, 15.0f, 8.5f, "Recycle gain - click to type a value");
     clipField     = field (pid::clipThr,  14.0f, 8.5f, "Soft clip threshold in dBFS");
     dryField      = field (pid::dry,      14.0f, 8.5f, "Dry signal level");
@@ -434,12 +428,8 @@ void EditorContent::buildControls()
         b->setClickingTogglesState (false);
 
         const float target = speedForPreset (i);
-        // only unity and the octaves up read at integer positions
-        const bool lossless = kSpeedPresetSemis[i] >= 0.0f
-                              && std::abs (std::fmod (kSpeedPresetSemis[i], 12.0f)) < 0.01f;
         setHelp (*b, "Speed " + juce::String (target, 3) + "x - " + kSpeedPresetDesc[i]
-                     + (lossless ? ". Integer read positions, so no generational loss"
-                                 : ". Interpolated, so the tail darkens a little each repetition"));
+                     + ". Band-limited playback filters frequencies that would alias");
         addAndMakeVisible (b);
         speedPresets.add (b);
 
@@ -462,6 +452,31 @@ void EditorContent::buildControls()
         f->setMono (true);
         addAndMakeVisible (f);
         eqFields.add (f);
+    }
+
+    saturationSwitch = std::make_unique<ChoiceSwitch> (*s.getParameter (pid::saturation),
+        juce::StringArray { "CLASSIC", "TAPE" },
+        "TAPE uses 4x oversampled saturation; CLIP must be on. Adds 12 samples per feedback pass");
+    addAndMakeVisible (*saturationSwitch);
+
+    const char* tapeIds[] { pid::lowCut, pid::highCut, pid::wow, pid::flutter, pid::motor, pid::splice };
+    const char* tapeHelp[] {
+        "Low cut in the feedback path, 0 Hz bypasses it",
+        "High cut in the feedback path, 0 Hz bypasses it",
+        "Slow tape-speed drift, depth in cents; zero disables wow",
+        "Fast tape-speed flutter, depth in cents; zero disables flutter",
+        "Motor glide - time taken to reach a new speed",
+        "Maximum splice fade length; longer fades soften window edges"
+    };
+    for (int i = 0; i < 6; ++i)
+    {
+        auto* knob = new ParamSlider (s, tapeIds[i], tapeHelp[i]);
+        knob->setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        addAndMakeVisible (knob);
+        tapeKnobs.add (knob);
+        auto* value = new ValueField (*s.getParameter (tapeIds[i]), 11.0f, 8.0f, tapeHelp[i]);
+        addAndMakeVisible (value);
+        tapeFields.add (value);
     }
 
     helpMark.setText ("?", juce::dontSendNotification);
@@ -665,15 +680,15 @@ void EditorContent::setSpeedFromText (const juce::String& t)
     auto* p = proc.getAPVTS().getParameter (pid::speed);
     if (p == nullptr) return;
 
-    const auto trimmed = t.trim().toLowerCase();
-    const double number = trimmed.getDoubleValue();
-    const bool semitones = trimmed.endsWithChar ('s') || trimmed.contains ("semi");
-    const double value = semitones ? std::pow (2.0, number / 12.0) : number;
-
-    const auto& range = p->getNormalisableRange();
+    const auto value = parseSpeed (t);
+    if (! value)
+    {
+        speedField->setText (juce::String (speedShown, 3) + " x", juce::dontSendNotification);
+        setStatus ("Enter a ratio (1.5 or 1/2) or semitones (+7s). Speed is unchanged.");
+        return;
+    }
     p->beginChangeGesture();
-    p->setValueNotifyingHost (range.convertTo0to1 (juce::jlimit (range.start, range.end,
-                                                                 (float) value)));
+    p->setValueNotifyingHost (p->convertTo0to1 (*value));
     p->endChangeGesture();
 }
 
@@ -723,10 +738,19 @@ void EditorContent::resized()
     wetField->setBounds (686, 320, 60, 20);
     wetSlider->setBounds (706, 348, 20, 76);
 
+    for (int i = 0; i < tapeKnobs.size(); ++i)
+    {
+        const int cx = 58 + 114 * i;
+        tapeFields[i]->setBounds (cx - 52, 506, 104, 20);
+        tapeKnobs[i]->setBounds (cx - 34, 528, 68, 68);
+    }
+
+    saturationSwitch->setBounds (688, 550, 100, 20);
+
     // ---- footer -----------------------------------------------------------
-    zoomBox.setBounds (690, 476, 58, 18);
-    helpMark.setBounds (752, 476, 16, 18);
-    contextHelpLabel.setBounds (20, 476, 660, 18);
+    zoomBox.setBounds (690, 616, 58, 18);
+    helpMark.setBounds (752, 616, 16, 18);
+    contextHelpLabel.setBounds (20, 616, 660, 18);
 }
 
 // the status line carries one message at a time: the standing hint, the hovered control's
@@ -742,15 +766,16 @@ void EditorContent::setStatus (const juce::String& help, bool withTechInfo)
 //==============================================================================
 void EditorContent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (col::background));
+    drawFaceplate (g, getLocalBounds());
 
     g.setColour (juce::Colour (col::mid));
-    drawTracked (g, uiFont (10.0f, true), "VARISPEED DELAY", 20.0f, 24.0f, 3.4f);
+    drawTracked (g, uiFont (10.0f, true), "VARISPEED DELAY", 24.0f, 25.0f, 2.8f);
 
     g.setColour (juce::Colour (col::divider).withAlpha (0.6f));
     g.drawHorizontalLine (38, 0.0f, (float) kDesignW);
     g.drawHorizontalLine (262, 0.0f, (float) kDesignW);
     g.drawHorizontalLine (468, 0.0f, (float) kDesignW);
+    g.drawHorizontalLine (608, 0.0f, (float) kDesignW);
     g.drawVerticalLine (286, 44.0f, 258.0f);
     g.drawVerticalLine (556, 44.0f, 258.0f);
     g.drawVerticalLine (392, 268.0f, 462.0f);
@@ -773,7 +798,7 @@ void EditorContent::paint (juce::Graphics& g)
     // ---- SPEED ------------------------------------------------------------
     drawCaption (g, "Speed", 421.0f, 88.0f);
     if (speedField->isBeingEdited())
-        drawMono (g, "type  1.5  |  +7s  |  -1.5s", 421.0f, 134.0f, 7.5f, juce::Colour (col::dim));
+        drawMono (g, "type  1/2  |  1.5  |  +7s", 421.0f, 134.0f, 7.5f, juce::Colour (col::dim));
     drawMono (g, juce::String (12.0 * std::log2 (juce::jmax (1.0e-6, speedShown)), 2) + " semitones",
               348.0f, 230.0f, 7.0f, juce::Colour (col::dim));
 
@@ -798,6 +823,11 @@ void EditorContent::paint (juce::Graphics& g)
     g.setColour (juce::Colour (col::dim).withAlpha (0.7f));
     g.drawSingleLineText ("dB", 24, 440);
     g.drawSingleLineText ("Hz", 360, 440, juce::Justification::right);
+
+    drawCaption (g, "Saturation", 738.0f, 495.0f);
+    const char* tapeNames[] { "Low Cut", "High Cut", "Wow", "Flutter", "Motor Glide", "Splice" };
+    for (int i = 0; i < 6; ++i)
+        drawCaption (g, tapeNames[i], (float) (58 + 114 * i), 495.0f);
 
     // ---- OUTPUT -----------------------------------------------------------
     drawCaption (g, "Clip Threshold", 462.0f, 314.0f);
@@ -881,6 +911,13 @@ void EditorContent::timerCallback()
     updateReadouts();
     updateDynamicHelp();
     updateSpeedPresets();
+    const char* tapeIds[] { pid::lowCut, pid::highCut, pid::wow, pid::flutter, pid::motor, pid::splice };
+    const char* units[] { "Hz", "Hz", "ct", "ct", "ms", "ms" };
+    for (int i = 0; i < tapeFields.size(); ++i)
+    {
+        const float value = proc.getAPVTS().getRawParameterValue (tapeIds[i])->load();
+        tapeFields[i]->setDisplay (juce::String (value, i < 2 ? 0 : 1), units[i]);
+    }
 }
 
 void EditorContent::updateReadouts()

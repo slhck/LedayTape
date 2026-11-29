@@ -83,7 +83,7 @@ private:
     bool mono = false;
 };
 
-/** Everything at the design's 800x500 size; the editor scales this as a whole. */
+/** Everything at the design's 800x640 size; the editor scales this as a whole. */
 class EditorContent : public juce::Component,
                       private juce::Timer
 {
@@ -139,6 +139,9 @@ private:
     juce::OwnedArray<juce::TextButton> speedPresets;
     juce::OwnedArray<juce::ParameterAttachment> speedPresetAttachments;
 
+    std::unique_ptr<ChoiceSwitch> saturationSwitch;
+    juce::OwnedArray<ParamSlider> tapeKnobs;
+    juce::OwnedArray<ValueField> tapeFields;
     juce::OwnedArray<ParamSlider> eqSliders;
     juce::OwnedArray<ValueField> eqFields;
 

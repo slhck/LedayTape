@@ -52,6 +52,44 @@ float softClip (float x, bool on, float threshold) noexcept
     return juce::jlimit (-kSafetyClamp, kSafetyClamp, x);
 }
 
+void DelayEngine::updateTape()
+{
+    if (std::abs (motorSetting - settings.motorMs) > 1.0e-6)
+    {
+        const double current = speedSm.getCurrentValue();
+        motorSetting = settings.motorMs;
+        speedSm.reset (sr, juce::jmax (1.0, motorSetting) * 0.001);
+        speedSm.setCurrentAndTargetValue (current);
+    }
+    lowPoleSm.setTargetValue (settings.lowCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.lowCutHz / sr) : 1.0f);
+    highPoleSm.setTargetValue (settings.highCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.highCutHz / sr) : 0.0f);
+    saturationSm.setTargetValue (settings.tapeSaturation ? 1.0f : 0.0f);
+    wowSm.setTargetValue (settings.wow);
+    flutterSm.setTargetValue (settings.flutter);
+    spliceMaxSamples = juce::jmax (kXfadeMinMs, settings.spliceMs) * 0.001 * sr;
+}
+
+double DelayEngine::playbackSpeed() noexcept
+{
+    saturationMix = saturationSm.getNextValue();
+    lowPole = lowPoleSm.getNextValue();
+    highPole = highPoleSm.getNextValue();
+    const double wow = wowSm.getNextValue() * (0.7 * std::sin (wowPhase) + 0.3 * std::sin (1.71 * wowPhase));
+    const double flutter = flutterSm.getNextValue() * (0.7 * std::sin (flutterPhase) + 0.3 * std::sin (1.37 * flutterPhase));
+    wowPhase += 2.0 * juce::MathConstants<double>::pi * 0.53 / sr;
+    flutterPhase += 2.0 * juce::MathConstants<double>::pi * 7.3 / sr;
+    return speedSm.getNextValue() * std::exp2 ((wow + flutter) / 1200.0);
+}
+
+float DelayEngine::recycle (float x, TapeFilterState& tone, TapeClipState& saturation,
+                            bool clip, float threshold) noexcept
+{
+    const float filtered = tone.process (x, lowPole, highPole);
+    const float result = saturation.process (filtered, clip, saturationMix, clipKernel,
+        [threshold] (float value) { return softClip (value, true, threshold); });
+    return juce::jlimit (-kSafetyClamp, kSafetyClamp, result);
+}
+
 //==============================================================================
 void DelayEngine::prepare (double sampleRate, int maxBlockSize, int nch)
 {
@@ -63,18 +101,26 @@ void DelayEngine::prepare (double sampleRate, int maxBlockSize, int nch)
     minPeriod = juce::jmax (1, maxBlockSize);
 
     for (auto& g : gens)
+    {
         g.buf.setSize (numChannels, maxLen, false, true, false);
+        g.pyramid.prepare (maxLen, numChannels);
+    }
+    resampler.prepare();
 
     // CHAIN replays windows of dry input, so it needs history rather than generations. The
     // ring is the whole memory budget: it decides how far back a chain can still read, and
     // so how many can sound at once at long delay times.
     ringLen = (int) std::ceil (kChainRingSec * sr);
     ring.setSize (numChannels, ringLen, false, true, false);
+    ringPyramid.prepare (ringLen, numChannels);
+    clipKernel = TapeClipState::makeKernel();
     ringWrite = 0;
     ringClock = 0;
 
     eq.prepare (sr);
-    speedSm.reset (sr, kSpeedGlideMs * 0.001);
+    motorSetting = settings.motorMs;
+    speedSm.reset (sr, motorSetting * 0.001);
+    for (auto* smoother : { &lowPoleSm, &highPoleSm, &wowSm, &flutterSm, &saturationSm }) smoother->reset (sr, 0.05);
     bendGoal.reset (sr, kTimeGlideMs * 0.001);
     fbSm.reset (sr, 0.02);
     clipSm.reset (sr, 0.02);
@@ -93,6 +139,16 @@ void DelayEngine::reset()
     for (auto& g : gens) { g.buf.clear(); g.resetState(); }
     for (auto& v : voices) v = Voice{};
     for (auto& c : chains) c = Chain{};
+    ringWrite = 0;
+    ringClock = 0;
+    ringPyramid.reset();
+    wowPhase = flutterPhase = 0.0;
+    lowPoleSm.setCurrentAndTargetValue (settings.lowCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.lowCutHz / sr) : 1.0f);
+    highPoleSm.setCurrentAndTargetValue (settings.highCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.highCutHz / sr) : 0.0f);
+    saturationSm.setCurrentAndTargetValue (settings.tapeSaturation ? 1.0f : 0.0f);
+    wowSm.setCurrentAndTargetValue (settings.wow);
+    flutterSm.setCurrentAndTargetValue (settings.flutter);
+    spliceMaxSamples = settings.spliceMs * 0.001 * sr;
     chainOrder = 0;
     prevWindowLen = 0;
     prevChain = -1;
@@ -295,17 +351,12 @@ double DelayEngine::sourceLength (int slot) const
     return len;
 }
 
-float DelayEngine::readInterp (int slot, double pos, int ch) const
+float DelayEngine::readInterp (int slot, double pos, double rate, int ch) const
 {
     const Gen& g = gens[slot];
     if (g.written <= 0) return 0.0f;
 
-    const float* d = g.buf.getReadPointer (ch);
-    const int last = g.written - 1;
-    if (pos <= 0.0) return d[0];
-    const int i0 = (int) pos;
-    if (i0 >= last) return d[last];
-    return d[i0] + (float) (pos - i0) * (d[i0 + 1] - d[i0]);
+    return resampler.read (g.buf, g.pyramid, pos, rate, ch, 0, g.written);
 }
 
 float DelayEngine::readAt (int slot, int idx, int ch) const
@@ -435,7 +486,7 @@ void DelayEngine::openGeneration (double rEff)
         v.predWriteEnd = v.fbType == FbType::Raw ? v.predDur : std::min (srcLen, v.dmax);
 
         const double xf = juce::jlimit (kXfadeMinMs * 0.001 * sr,
-                                        kXfadeMaxMs * 0.001 * sr,
+                                        spliceMaxSamples,
                                         kXfadePct * std::min (tEff, dEst));
         v.xfade = std::max (1.0, std::min (xf, dEst * 0.5));
 
@@ -484,25 +535,18 @@ void DelayEngine::openGeneration (double rEff)
 }
 
 //==============================================================================
-float DelayEngine::ringRead (int start, double offset, int ch) const noexcept
+float DelayEngine::ringRead (int start, double offset, double rate, int len, int ch) const noexcept
 {
     if (ringLen <= 0) return 0.0f;
 
-    const double o = offset > 0.0 ? offset : 0.0;
-    const int i0 = (int) o;
-    const float f = (float) (o - (double) i0);
-
-    int a = start + i0;
-    if (a >= ringLen) a -= ringLen;
-    const int b = a + 1 >= ringLen ? 0 : a + 1;
-
-    const float* d = ring.getReadPointer (ch);
-    return d[a] + f * (d[b] - d[a]);
+    const auto age = (ringWrite - start + ringLen) % ringLen;
+    const auto first = ringClock - age;
+    return resampler.read (ring, ringPyramid, (double) first + offset, rate, ch, first, first + len);
 }
 
 double DelayEngine::chainXfade (double dur) const noexcept
 {
-    const double xf = juce::jlimit (kXfadeMinMs * 0.001 * sr, kXfadeMaxMs * 0.001 * sr,
+    const double xf = juce::jlimit (kXfadeMinMs * 0.001 * sr, spliceMaxSamples,
                                     kXfadePct * std::min (tEff, dur));
     return std::max (1.0, std::min (xf, dur * 0.5));
 }
@@ -645,11 +689,11 @@ void DelayEngine::processChain (juce::AudioBuffer<float>& buffer, int nch, int n
     const bool bend = settings.timeMode == TimeMode::Bend;
     const bool stable = settings.fbType == FbType::Stable;
     const bool syncGrid = syncActive;
-    const int lockMargin = (int) std::ceil (kXfadeMaxMs * 0.001 * sr) + 1;
+    const int lockMargin = (int) std::ceil (spliceMaxSamples) + 1;
 
     for (int i = 0; i < ns; ++i)
     {
-        const double r = speedSm.getNextValue();
+        const double r = playbackSpeed();
         double m = 1.0;
         if (bend)
         {
@@ -754,11 +798,17 @@ void DelayEngine::processChain (juce::AudioBuffer<float>& buffer, int nch, int n
 
             for (int ch = 0; ch < nch; ++ch)
             {
-                float sm = ringRead (c.start, off, ch);
+                float sm = ringRead (c.start, off, rate, c.len, ch);
                 if (eqOn) sm = eq.process (c.eqState, sm, ch, c.rep - 1);
                 const float pre = sm * (float) c.gain;
                 clipped = clipped || (recycled && std::abs (pre) > clipThresh);
-                wetSum[ch] += softClip (pre, clipOn && recycled, clipThresh) * (float) envd;
+                float coloured = pre;
+                for (int pass = 0; pass < c.rep - 1; ++pass)
+                    coloured = c.tone[pass][ch].process (coloured, lowPole, highPole);
+                const float saturated = c.saturation[ch].process (coloured, clipOn && recycled,
+                    saturationMix, clipKernel,
+                    [clipThresh] (float value) { return softClip (value, true, clipThresh); });
+                wetSum[ch] += juce::jlimit (-kSafetyClamp, kSafetyClamp, saturated) * (float) envd;
             }
 
             if (c.retiring)
@@ -800,6 +850,7 @@ void DelayEngine::processChain (juce::AudioBuffer<float>& buffer, int nch, int n
             }
             if (++ringWrite >= ringLen) ringWrite = 0;
             ++ringClock;
+            ringPyramid.update (ring, ringClock);
         }
 
         for (int ch = 0; ch < nch; ++ch)
@@ -873,6 +924,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
     for (int b = 0; b < kNumEqBands; ++b) eq.setGainDb (b, settings.eqDb[b]);
     eq.updateCoefficients();
 
+    updateTape();
     speedSm.setTargetValue (juce::jlimit (kMinSpeed, kMaxSpeed, settings.speed));
     fbSm.setTargetValue (settings.feedback);
     clipSm.setTargetValue (settings.clipThresh);
@@ -890,7 +942,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
 
     for (int i = 0; i < ns; ++i)
     {
-        const double r = speedSm.getNextValue();
+        const double r = playbackSpeed();
         double m = 1.0;
         if (bend)
         {
@@ -1013,7 +1065,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
                     }
                     else
                     {
-                        s = readInterp (v.src, v.pOut, ch);
+                        s = readInterp (v.src, v.pOut, rEff, ch);
                         if (eqOn) s = eq.process (v.eqOut, s, ch);
                         v.last[ch] = s;
                     }
@@ -1029,14 +1081,14 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
                         float rec = audible;
                         if (v.dir == Direction::Reverse)
                         {
-                            rec = readInterp (v.src, v.srcEnd - 1.0 - v.pOut, ch);
+                            rec = readInterp (v.src, v.srcEnd - 1.0 - v.pOut, rEff, ch);
                             if (eqOn) rec = eq.process (v.eqRec, rec, ch);
                             rec *= (float) envd;
                         }
 
                         const float pre = rec * fb;
                         clipped = clipped || std::abs (pre) > clipThresh;
-                        gens[v.dst].buf.getWritePointer (ch)[v.w] = softClip (pre, clipOn, clipThresh);
+                        gens[v.dst].buf.getWritePointer (ch)[v.w] = recycle (pre, v.tone[ch], v.saturation[ch], clipOn, clipThresh);
                     }
                 }
 
@@ -1047,7 +1099,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
                     const float rec = eqOn ? eq.process (v.eqRec, u, ch) : u;
                     const float pre = rec * fb;
                     clipped = clipped || std::abs (pre) > clipThresh;
-                    gens[v.dst].buf.getWritePointer (ch)[v.w] = softClip (pre, clipOn, clipThresh);
+                    gens[v.dst].buf.getWritePointer (ch)[v.w] = recycle (pre, v.tone[ch], v.saturation[ch], clipOn, clipThresh);
                 }
             }
 
@@ -1111,6 +1163,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
             --declickLeft;
         }
 
+        for (auto& generation : gens) generation.pyramid.update (generation.buf, generation.written);
         ++n;
     }
 

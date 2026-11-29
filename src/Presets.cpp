@@ -45,11 +45,11 @@ void PresetManager::rescan()
         int size = 0;
         if (const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size))
             if (auto xml = juce::parseXML (juce::String::createStringFromData (data, size)))
-                embedded.add ({ displayName (file), juce::ValueTree::fromXml (*xml) });
+                embedded.add ({ displayName (file), file, juce::ValueTree::fromXml (*xml) });
     }
 
     std::sort (embedded.begin(), embedded.end(),
-               [] (const Entry& a, const Entry& b) { return a.name < b.name; });
+               [] (const Entry& a, const Entry& b) { return a.fileName < b.fileName; });
 #endif
 
     auto dir = presetDir();

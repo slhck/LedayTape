@@ -1,181 +1,161 @@
-# Varispeed Delay — usage
+# Using Varispeed Delay
 
-A delay where every repetition is replayed at a different tape speed. Pitch and duration
-change together, and repetitions slower than the delay time overlap the following ones
-instead of being cut short.
+Set Delay Time, choose a Speed, then raise Wet to hear the repeats.
+At 1x, pitch stays unchanged. At 2x, playback is an octave higher and half as long.
+At 0.5x, it is an octave lower and twice as long.
 
-## Controls
+## Time and speed
 
-| Control | What it does |
-|---|---|
-| **Delay Time** | The period between repetitions, 0.1 ms – 20 s, floored at the audio buffer size. In sync it follows the note division instead and the readout greys out. The ring around the knob marks where each division falls at the current tempo. |
-| **note chip** | Locks the period to the host's ppq grid, so repetitions land where notes begin. |
-| **TAP** | Taps a tempo. Free running it writes the delay time; in sync it sets the tempo used when the host has none. |
-| **Note** | 1/32 up to 2 bars, straight, dotted and triplet. |
-| **REGRID / BEND** | How the tail reacts to a time change — see below. |
-| **GRID / TAPE / CHAIN** | When the next repetition starts — see below. |
-| **Speed** | Tape speed, 0.25× – 4×. Global: turning it bends every sounding repetition at once. The line under the knob is the same figure in semitones. |
-| **FWD / REV / ALT** | Which way each repetition plays - see below. |
-| **speed grid** | 3x3 shortcuts: octaves at 1/4, 1/2, 1, 2, 4 and fourths/fifths in between. They write the speed parameter, so they glide rather than jump. |
-| **Feedback** | Recycle gain, 0 – 2. Above 1 the loop runs away by design. The readout under the knob is the loop gain: feedback times the largest EQ boost, since that boost compounds too. The arc turns red past the point where the loop stops decaying. |
-| **RAW / STABLE** | Whether the varispeed compounds each generation — see below. |
-| **NO CLIP / CLIP** | Soft clip in the recycle path. On by default. |
-| **Clip Threshold** | Where that clip starts, -36 to -1 dBFS. The recycle path is untouched below it and tanh-shaped above it, up to a fixed 0 dBFS ceiling. Low settings saturate a runaway tail like tape, high ones stay clean until the loop is nearly at the ceiling. Greyed out when the clip is off. The knob's arc turns red while the clip is actually working. |
-| **GRAPHIC EQ, OFF / ON** | ±12 dB at 63, 160, 400, 1k, 2.5k, 6.3k, 16k, applied once per repetition. The sliders stay live while the EQ is off, so a curve can be dialled in before switching it in. |
-| **Dry / Wet** | Output mix. Wet is the trim for overlapping repetitions. |
+- **Delay Time** sets the target period from 0.1 ms to 20 s. Grid and Tape have
+  a minimum of one host audio buffer; Chain can go down to one sample.
+- **Tempo Sync** locks the period to the host's quarter-note position grid.
+  **Note** selects a straight, dotted or triplet division from 1/32 to two bars.
+  The ticks around the time knob show divisions at the current tempo.
+- **TAP** sets delay time in free mode. In sync mode it sets the fallback tempo
+  used when the host supplies none.
+- **Speed** ranges from 0.25x to 4x and changes all sounding repeats.
+  The nine shortcut buttons select octaves, fourths and fifths.
+- **FWD** plays forward. **REV** plays every repeat backward.
+  **ALT** alternates backward, forward, backward.
 
-Hover any control for a one-line description in the footer. Hover the `?` at the
-bottom right for the sample rate, block size, audio device and build.
+The value above the time knob is the target. The **period** below it is the
+engine's current period, including buffer limits, Bend glide and Tape spacing.
 
-Click any value to type it. The delay time takes milliseconds, or seconds with an `s`
-suffix; the speed takes a ratio like `1.5` or semitones written `+7s` / `-1.5s`. Hold
-shift while dragging for fine control, double-click to return a control to its default.
-The footer's zoom box and the bottom-right corner both resize the window.
+Direction changes let existing voices finish in their original direction.
+Reverse playback uses the complete window available at its start and fades both
+ends. Leaving ALT can take one repeat to settle because flipped buffers remain
+in the feedback path.
 
-Two readouts are worth telling apart. **Delay Time**, above the knob, is the target you
-dialled. **period**, under the knob, is what the engine is actually running — the buffer
-floor, the BEND glide and the TAPE grid all show up there, and only there.
+## Feedback and tone
 
-## The three directions
+- **Feedback** ranges from 0 to 2. Values above 1 grow on each pass in Grid and Tape.
+- **RAW** feeds the resampled signal back into the loop. Each pass changes pitch again.
+- **STABLE** feeds back a unity-rate copy. Each repeat has the same speed and pitch;
+  gain and EQ still accumulate.
+- **GRAPHIC EQ** has seven bands at 63, 160, 400, 1k, 2.5k, 6.3k and 16k Hz,
+  each with a range of +/-12 dB. You can adjust the curve while it is bypassed.
+- **CLIP** applies soft clipping to the feedback path. **Clip Threshold** ranges
+  from -36 to -1 dBFS. Below the threshold the signal is unchanged; above it the
+  curve approaches a 0 dBFS ceiling. The knob arc turns red when clipping is active.
+- **Dry / Wet** set the output levels independently.
 
-Direction changes only what you hear, never what is recorded. The input always goes into the
-buffer forwards; the switch decides which way the repetition reads it back, and the feedback
-path is arranged so the two reverse modes stay different from each other.
+**Loop Gain** estimates feedback multiplied by the largest EQ boost. Its warning
+color marks values at or above unity. EQ boost can sustain a loop even with
+Feedback below 1. Clipping limits the recycle path; overlapping voices can still
+raise the output level. Use Wet to trim the sum.
 
-- **FWD** plays every repetition forward.
-- **REV** plays every repetition backwards. Repetition 1, 2 and 3 of the same input are all
-  reversed - the reversal is applied once, to the recording, and does not compound. Nothing
-  is added to the delay time: the reversed chunk is complete the moment its period ends, so
-  the first repeat still arrives after exactly `T`, unlike reverse delays that cost you a
-  buffer of latency.
-- **ALT** flips on every generation: repetition 1 backwards, 2 forwards, 3 backwards, and on.
-  This is the tape-flip sound; REV is the reverse-delay sound.
+Chain applies EQ and clipping from the second repeat onward. Grid and Tape apply
+EQ to the first repeat too. Chain approximates repeated EQ passes with a filter
+set for each repetition; its response matches a cascade at band centers but
+can differ between bands.
 
-Both reverse modes always cross-fade their seams. A reversed repetition ends on the first
-sample of what it read and the next one starts on the last, which is never continuous, so
-the sample-exact butt join that FWD uses at 1x is not available and the 8 ms fade is always
-in circuit. Switching direction while the delay rings is click-free; repetitions already
-sounding play out in the direction they started in.
+## Tape controls
 
-TAPE + REV is worth a try: each repetition is the whole previous one, reversed, back to back.
+The bottom row shapes the feedback and speed changes:
 
-## The two feedback types
+- **Low Cut** removes feedback rumble, from 0 to 500 Hz. Zero bypasses it.
+- **High Cut** darkens each feedback pass, from 0 to 20 kHz. Zero bypasses it.
+  Chain applies one filter pass per simulated recycle, starting at repeat two.
+- **Wow** adds slow speed drift, from 0 to 30 cents.
+- **Flutter** adds faster speed variation, from 0 to 15 cents.
+  Both depths default to zero. Modulation is shared between channels.
+- **Motor Glide** sets the speed transition time from 1 to 1000 ms, default 20 ms.
+- **Splice** sets the maximum window fade from 0.25 to 50 ms, default 8 ms.
+  Fades remain limited to 5% of the shorter period/repetition and half a short window.
+  This setting affects new repetitions.
+- **Saturation** selects Classic or Tape. With CLIP on, Tape uses 4x oversampling
+  and adds 12 samples to each generation's feedback path. Chain applies it once
+  to each recycled repetition. Classic keeps the previous clip curve and timing.
+  The dry path and first repeat keep their timing. CLIP off bypasses saturation.
 
-- **RAW** recycles the varispeed signal, so each generation is the previous one resampled
-  again: pitch `r^N`, duration `T/r^N`, EQ applied N times. A speed move is recorded into
-  the loop and re-swept on every later pass, which is what makes long RAW washes drift.
-- **STABLE** recycles a unity-rate copy, so buffer content never accumulates resampling.
-  Every repetition is the same audio at speed `r`, same duration; only gain and EQ
-  accumulate. Switching modes while the delay rings is seamless — repetition 1 sounds the
-  same either way.
+Start with Low Cut at 80 Hz, High Cut at 6000 Hz, Wow at 5 cents, Flutter at
+2 cents, Motor Glide at 150 ms, Splice at 20 ms, and Tape saturation. Reduce
+the clip threshold to drive the feedback harder. These are listening suggestions;
+the tone and modulation controls default to off, and saturation defaults to Tape.
 
-## The two time modes
+## Time changes
 
-- **REGRID** snaps to the new time immediately. Repetitions already in flight keep their
-  rate, pitch and length and play out; new ones arrive on the new grid. The delay
-  cross-fades between grids instead of dragging.
-- **BEND** slews the time under a rate limit and doppler-bends everything sounding, like a
-  tape delay. Shortening speeds the tail up and pitches it; lengthening slows and drops
-  it. Dragging the knob bends at the speed of the drag; an instant jump takes the rate
-  limit instead, so 20 s → 200 ms glides over about 6.6 s. The bend is recorded into the
-  recycle path, so the next generation inherits it.
+- **REGRID** uses the new period immediately. Existing repeats keep their rate
+  and length; new repeats use the new grid. Crossfades cover the transition.
+- **BEND** (default) glides toward the new period and changes the pitch of the sounding tail.
+  Shortening raises pitch; lengthening lowers it. The bend returns to the Speed
+  setting once the move settles. Large jumps are rate limited:
+  a 20 s to 200 ms change takes about 6.6 s. The feedback path records the bend.
 
-## The two spacings
+## Spacing
 
-- **GRID** keeps repetitions arriving every `T` no matter what the speed is, so the delay
-  stays in time. Slow repeats overlap the next ones.
-- **CHAIN** also keeps them arriving every `T`, but each arrival is a whole run of
-  repetitions rather than one — see below.
-- **TAPE** starts the next repetition when the previous one *ends*, which is what a tape
-  loop with a detuned motor does. Repeats then accelerate at `r > 1` and decelerate at
-  `r < 1` — `T`, `T/r`, `T/r²`, … — until they hit the buffer-size / 20 s clamp. The time knob
-  sets only the *first* period; after that the grid runs away. Nothing overlaps in TAPE.
-  At `r = 1` TAPE and GRID are identical.
+- **GRID** starts a repeat every delay period, regardless of speed.
+  Slow repeats overlap; fast ones leave gaps.
+- **TAPE** starts the next repeat when the previous one ends. With Raw feedback,
+  durations follow `T/r`, `T/r^2`, and so on. Above 1x they shrink; below 1x they
+  grow until the limits apply. The time knob sets the first period.
+  At slow speeds, the 20 s ceiling eventually truncates repeats.
+- **CHAIN** starts a separate sequence for each recorded window on the delay grid.
+  Each sequence accelerates with Raw feedback or keeps a fixed speed with Stable.
+  At 2x Raw, an ideal unlimited sequence lasts one delay period; slower sequences
+  overlap and faster ones leave gaps. Actual sequences end at the limits below.
 
-  **Below 1x the mode outruns itself.** Each generation records the previous repetition's
-  duration, but replaying that recording takes `1/r` times as long again, so the windows
-  double (at 0.5x) every generation: 2 s, 4 s, 8 s, 16 s... Once a repetition would exceed
-  the 20 s ceiling it is truncated, and from then on you hear only the first part of each
-  window — at 0.5x, half of it. That is arithmetic, not a defect: a tape that keeps slowing
-  down can never replay everything it recorded. If you want every repetition complete, use
-  **GRID**, where a 2 s window is always replayed in full over 4 s at 0.5x.
+At 1x with forward playback and equal windows, all three modes act as an ordinary delay.
 
-- **CHAIN** gives every recorded window its own run of repetitions instead of recycling one
-  buffer. At `T = 1 s` and 2x you hear 1 s of dry, then that window replayed over 0.5 s, then
-  again over 0.25 s, 0.125 s and so on — while the *next* second of input is being recorded
-  behind it, to start its own run at 2 s. The repetitions inside a chain accelerate exactly as
-  TAPE's do, but the chains themselves always start on the delay time, so the grid never runs
-  away from the knob and never collapses onto the audio buffer.
+A Chain sequence ends after 12 repeats, below -60 dB gain, or when a repeat would
+be shorter than 5 ms (or half the input window if that is shorter).
+The pool has 26 slots, with two reserved for launch/fade transitions.
+Silent windows start no sequence. Chain tails are finite even at high feedback.
+Below 1x, sequences grow and overlap until these limits end them.
 
-  `T/r + T/r² + …` sums to `T/(r−1)`, so a chain lasts exactly one delay time at 2x — the
-  runs meet end to end. Below 2x they overlap, above it each run finishes early and leaves
-  space before the next: two thirds of the period at 4x. That space is an echo with air
-  around it, not a flutter, because it happens at the delay time.
+## Editing controls
 
-  At `r = 1` CHAIN is an ordinary delay, sample for sample — a chain that never accelerates
-  is the same sum of repetitions a recycled buffer gives.
+Click a value to type it. Delay time accepts milliseconds or seconds with an `s`
+suffix. Speed accepts decimals such as `1.5`, fractions such as `1/2`, or semitones
+such as `+7s` and `-1.5s`. Invalid speed entries leave the value unchanged.
+Hold Shift while dragging for fine control. Double-click to reset a control.
+Use the footer zoom menu or drag the lower-right corner to resize the window.
 
-  What it costs: the tail is finite. A chain stops after 12 repetitions, or once one would
-  be shorter than 5 ms or quieter than −60 dB, and at most 24 sound at once — every
-  repetition at 1x, and down to 0.5x with Stable feedback. Silent windows start no chain.
-  With feedback
-  under about 0.8 you will not hear the end of it; above that the tail is cut where a
-  recycled one would have run on. Nothing cross-pollinates either — each window's echoes
-  stay its own, so the sound is clean and separable rather than the smear TAPE builds. Below
-  1x the runs grow instead of shrinking and pile up until those limits stop them, so CHAIN
-  is really an above-1x mode; GRID and TAPE are still there for the rest.
+Hover a control for help. Hover `?` for sample rate, block size, device and build details.
 
-## Things that are deliberate, not defects
+## Timing and tail limits
 
-- **The grid is `T`, but material inside a repetition is not.** An input event at offset
-  `n` inside a period returns after `T + n(1/r − 1)`, not exactly `T`. At `r > 1` the
-  material is compressed toward the boundary, at `r < 1` stretched away from it. This is
-  inherent to chunked varispeed; the *spacing* of repetitions is still exactly `T`.
-- **The delay time cannot go below one audio buffer.** The knob reaches 0.1 ms, but the
-  engine floors the period at the host's buffer size, because below that a single
-  `processBlock` would open several generations at once. So the real minimum follows your
-  buffer setting: 16 samples at 48 kHz gives 0.33 ms, 2048 at 44.1 kHz gives 46 ms. When
-  the floor binds, the Delay Time readout still shows what you asked for and the `period`
-  line under the knob shows what you get. Periods this short are a flutter/comb effect
-  rather than a delay — which is a legitimate use, just not a rhythmic one.
-- **Overlap gain.** Four overlapping repeats at feedback 1 sum to roughly +12 dB. There is
-  no automatic compensation, because a `1/sqrt(voices)` scaling would pump as voices come
-  and go. The soft clip bounds the loop and the Wet knob is the trim.
-- **Generational HF loss at fractional speeds only.** The varispeed read interpolates, and
-  each repetition resamples the previous one, so the tail darkens. But at 1×, 2× and 4×
-  every read position is an integer and nothing is interpolated — those settings stay
-  clean. 0.5×, 0.25× and anything off a preset darken progressively. Push the 6.3k / 16k
-  bands to compensate. Turning the EQ off changes none of this: the interpolator is
-  upstream of the filters.
-- **A reverse repetition is always exactly one period of material.** A reverse read needs
-  the last sample first, so it can only use what the source has actually written when the
-  repetition starts - which at every boundary is exactly one period. Forward can also draw
-  on the overlapping tail a slow repetition is still writing, so below 1x a forward tail
-  keeps growing generation over generation while a reverse tail does not. The repeats still
-  overlap at `r < 1`; they just stop getting longer.
-- **Leaving ALT takes one repetition to settle.** ALT works by flipping the buffer on every
-  generation, so when you switch to REV or FWD there are still flipped buffers ringing. The
-  first repetition after the switch comes out the other way round, then it is correct.
-- **EQ zipper.** Band gains are not smoothed, so a fast drag will zipper. Dragging a
-  graphic EQ during a wash is a performance gesture.
-- **Lengthening the time leaves a gap.** The last repetition finishes before the longer
-  period is up, and the wet bus is silent until the next one starts.
-- **Truncation at extreme slow settings.** A repetition is capped at 4× the delay time (or
-  20 s). At 0.25× the first repeat is never truncated; later generations are, with a fade.
-- **The transport clears the delay.** Starting playback, rewinding, locating, or wrapping
-  a cycle drops every buffer and voice, so each pass of a loop and each take of a recording
-  sound identical. The engine watches the host's timeline position, so it works with sync
-  off and in hosts with no tempo. Stopping does *not* clear anything — the tail rings out,
-  and it is the next start that kills it, ramped out over 2 ms so the cut is not a click.
-- **Reported tail length is a bound, not a decay estimate.** It is ten generations of the
-  longest repetition the current settings allow. With feedback ≥ 1 the true tail is
-  infinite, so a host that honours the number will truncate a long feedback wash on an
-  offline bounce. Print through the wet path if that matters.
+- The grid controls repeat starts. Material inside each window shifts with speed.
+  An event at offset `n` returns after `T + n(1/r - 1)`.
+- In Grid and Tape, a 2048-sample buffer at 44.1 kHz limits the period to about
+  46 ms. The period readout shows this limit even if the target is lower.
+- Grid repeats are capped at four times the period or 20 s. At 0.25x the
+  first repeat fits; later generations can be truncated with a fade. Tape uses
+  the 20 s cap.
+- Playback uses windowed-sinc interpolation and filtered octave buffers. Speeding
+  up removes frequencies that would fold back into the audible range. This also
+  applies to integer speeds and the higher effective rates in Raw Chain repeats.
+  Window edges can still soften, and Raw repeats progressively lose bandwidth.
+- EQ gains are not smoothed. Fast fader moves can produce zipper noise.
+- Lengthening the period can leave a silent gap before the next repeat.
+- Starting playback, locating, rewinding or wrapping a loop clears the delay
+  with a short ramp. Stopping lets the tail ring out.
+- The reported host tail is ten times the longest allowed repeat, rather than
+  a decay estimate. High-feedback tails can outlast it and be cut on an offline
+  bounce. Record the wet output when you need the full tail.
 
 ## Presets
 
-In the plugin builds the host's own preset menu shows the factory programs. The standalone
-adds a preset combo and a `SAVE` button in the title row: dial in a sound, hit SAVE, and
-the preset is written
-to `$VSPD_PRESET_DIR` (or `~/Documents/VarispeedDelay/Presets`). Applying a preset resets
-every parameter to its default first, so nothing bleeds through from the previous one.
+Factory programs include:
+
+- **Default** resets every control to its startup value, including Tape saturation.
+- **Warm Tape** uses a 380 ms echo, gentle drift and a 4.2 kHz high cut.
+- **Slapback** adds a short 105 ms echo with low feedback and a 5.2 kHz high cut.
+- **Dark Dub** uses a 620 ms delay, long feedback and a 2.2 kHz high cut.
+- **Dotted Eighth** syncs to dotted eighth notes with a 4.8 kHz high cut.
+- **Worn Tape** adds stronger wow/flutter and a 2.5 kHz high cut.
+- **Half Speed Wash** layers half-speed repeats with a 3.6 kHz high cut.
+- **Rising Fifths** uses Raw Chain repetitions that rise by a fifth each time.
+- **Reverse Bloom** combines reverse playback with a 3.8 kHz high cut.
+
+The effect presets select BEND: shortening Delay Time raises the pitch of the
+sounding tail during the move; lengthening lowers it. BEND is also the startup
+default. The TAPE spacing switch controls repeat starts and is independent of BEND.
+
+Release plugins expose factory programs through the host. The standalone and all
+Debug builds show a preset menu and Save button. A release plugin can show them
+when built with `-DVSPD_PRESET_AUTHORING=ON`.
+
+Save writes to `VSPD_PRESET_DIR` when set, otherwise to
+`~/Documents/VarispeedDelay/Presets`. Loading a preset resets all parameters to
+their defaults before applying its values.

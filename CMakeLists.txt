@@ -41,6 +41,13 @@ target_sources(VarispeedDelay PRIVATE
     src/Presets.cpp
 )
 
+juce_add_binary_data(VarispeedDelayAssets
+    HEADER_NAME VintageAssets.h
+    NAMESPACE VintageAssets
+    SOURCES assets/faceplate.png
+)
+target_link_libraries(VarispeedDelay PRIVATE VarispeedDelayAssets)
+
 # Debug builds always show the preset authoring row; this opts a release build in too.
 option(VSPD_PRESET_AUTHORING "Show the preset authoring row in release plugin builds" OFF)
 if(VSPD_PRESET_AUTHORING)

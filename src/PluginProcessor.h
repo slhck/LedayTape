@@ -21,6 +21,13 @@ inline constexpr const char* direction = "direction";
 inline constexpr const char* eqOn     = "eq_on";
 inline constexpr const char* dry      = "dry";
 inline constexpr const char* wet      = "wet";
+inline constexpr const char* lowCut = "low_cut";
+inline constexpr const char* highCut = "high_cut";
+inline constexpr const char* wow = "wow";
+inline constexpr const char* flutter = "flutter";
+inline constexpr const char* motor = "motor_ms";
+inline constexpr const char* splice = "splice_ms";
+inline constexpr const char* saturation = "saturation";
 inline const juce::String eqBand (int i) { return "eq_b" + juce::String (i + 1); }
 }
 
@@ -84,6 +91,14 @@ private:
     std::atomic<float>* pEqBand[vspd::kNumEqBands] {};
     std::atomic<float>* pDry = nullptr;
     std::atomic<float>* pWet = nullptr;
+
+        std::atomic<float>* pLowCut = nullptr;
+    std::atomic<float>* pHighCut = nullptr;
+    std::atomic<float>* pWow = nullptr;
+    std::atomic<float>* pFlutter = nullptr;
+    std::atomic<float>* pMotor = nullptr;
+    std::atomic<float>* pSplice = nullptr;
+    std::atomic<float>* pSaturation = nullptr;
 
     std::atomic<double> fallbackBpm { 120.0 };
     int currentProgram = 0;

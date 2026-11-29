@@ -1,95 +1,77 @@
 # Varispeed Delay
 
-[![build](https://github.com/silvansky/VarispeedDelay/actions/workflows/build.yml/badge.svg)](https://github.com/silvansky/VarispeedDelay/actions/workflows/build.yml)
-[![KVR](https://img.shields.io/badge/KVR-VarispeedDelay-e07b39)](https://www.kvraudio.com/product/varispeeddelay-by-valentine-silvansky)
+[![build](https://github.com/slhck/VarispeedDelay/actions/workflows/build.yml/badge.svg)](https://github.com/slhck/VarispeedDelay/actions/workflows/build.yml)
 
-JUCE audio plugin (VST3 / AU / Standalone): a delay where every repetition is replayed at
-a different tape speed — pitch and duration change together.
+A VST3, AU and standalone delay that changes the playback speed of each repeat.
+Pitch and duration change together. Slow repeats overlap; fast repeats get shorter.
 
-![VarispeedDelay](docs/screenshot.png)
+![Varispeed Delay interface](docs/screenshot.png)
 
-[Demo video](https://youtu.be/MTJbedOc2To)
+Fork of [Valentine Silvansky's VarispeedDelay](https://github.com/silvansky/VarispeedDelay).
 
-- time knob, free (0.1 ms – 20 s, floored at the audio buffer) or tempo-synced (up to 2 bars),
-  with tap tempo and a ring showing where each note division falls at the current tempo
-- speed knob 1/4x – 4x, with a 3x3 shortcut grid: octaves plus fourths and fifths
-- feedback 0–2, raw (cumulative varispeed) or stable (one-shot varispeed) recycling
-- 7-band graphic EQ in the repetition path, ±12 dB, bypassable
-- separate dry and wet levels
-- slow repetitions overlap the following ones, never cut off at the period boundary
-- time mode switch: regrid the tail on a time change, or bend it like tape
-- spacing switch: keep repetitions on the grid, or let them run away like a tape loop
-- PPQ-anchored sync, so a bounce matches what was auditioned from any start point
-- short crossfades at repetition edges and at the input/recycle join for click protection
-- soft clip in the recycle path with an adjustable threshold, −36 to −1 dBFS; the knob's
-  arc turns red while it is actually working
-- loop-gain readout — feedback times the largest EQ boost, since that boost compounds too —
-  so the point where the tail stops decaying is visible rather than guessed
-- resizable UI: pick a zoom or drag the corner; every value can be typed, shift-drag is
-  fine control, double-click resets, and hovering anything explains it in the footer
+Features:
 
-## Pre-release compatibility
+- Delay time from 0.1 ms to 20 s, with tempo sync and tap tempo.
+- Speed from 0.25x to 4x, with octave, fourth and fifth shortcuts.
+- Forward, reverse and alternating playback.
+- Raw feedback for cumulative pitch changes; Stable for a fixed pitch on each repeat.
+- Grid, Tape and Chain spacing, plus Regrid and Bend time changes.
+- Band-limited playback, seven-band EQ and feedback low/high cut.
+- Optional wow/flutter, adjustable motor glide and splice fades.
+- Oversampled Tape saturation by default, with a Classic option and separate dry/wet levels.
+- Nine factory programs, including warm tape, slapback, dark dub and reverse echoes.
+- Resizable interface with editable values and hover help.
 
-Compatibility-breaking changes are accepted before v1.0. Adding CHAIN changes the
-normalized Spacing automation values: TAPE moves from `1.0` to `0.5`, and CHAIN now uses
-`1.0`. Existing host automation (including VST3 automation) that selected TAPE at `1.0`
-will select CHAIN after upgrading. Update those automation points to TAPE in your host.
-GRID remains `0.0`; saved plugin state and presets retain their existing choice indices.
+See [USAGE.md](USAGE.md) for controls, timing and tail behavior.
 
 ## Build
 
-JUCE comes in as a submodule, so clone recursively:
+Requires CMake 3.22 or later and a C++20 toolchain. JUCE is included as a submodule.
 
 ```bash
-git clone --recurse-submodules https://github.com/silvansky/VarispeedDelay.git
-cd VarispeedDelay && mkdir -p build && cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release && cmake --build . -j8
-ctest --output-on-failure          # engine + preset/parameter unit tests
+git clone --recurse-submodules https://github.com/slhck/VarispeedDelay.git
+cd VarispeedDelay
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 8
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-Artefacts land in `build/VarispeedDelay_artefacts/Release/{Standalone,AU,VST3}/`.
-The UI screenshot above is regenerated offscreen, without running the app, by the
-`VarispeedDelayShot` target - see `CLAUDE.md`.
-`./install-au.sh` signs the AU, installs it to `~/Library/Audio/Plug-Ins/Components` and
-runs `auval`; `--system` installs to `/Library` instead and asks for sudo.
+Builds go to `build/VarispeedDelay_artefacts/Release/`, grouped by format.
+The standalone app runs without a DAW. On macOS, start it with:
 
-CI builds and tests every push on macOS (universal, arm64 + x86_64) and Windows, and
-pushing a `v*` tag attaches the zipped VST3 / AU / Standalone builds to a release.
-Prebuilt binaries are on the [releases page](https://github.com/silvansky/VarispeedDelay/releases).
+```bash
+open build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app
+```
 
-## Tested hosts
+On Windows, run `build\VarispeedDelay_artefacts\Release\Standalone\VarispeedDelay.exe`.
 
-| Platform | Host | Format |
-|---|---|---|
-| macOS | Logic Pro | AU |
-| Windows | FL Studio | VST3 |
-| Windows | Ableton Live | VST3 |
+Select the audio interface and input channels under Options > Audio/MIDI Settings.
+If the input and output are the same device, JUCE mutes the input to prevent
+feedback. Use headphones and click Unmute in the banner to hear the delay.
+On macOS, allow microphone access when the system asks for it.
 
-## Docs
+`./install-au.sh` signs and installs the AU to
+`~/Library/Audio/Plug-Ins/Components`, then runs `auval`.
+Use `--system` for a system-wide installation, which requires sudo.
 
-| File | What it covers |
-|---|---|
-| `USAGE.md` | what every control does, and the behaviours that are deliberate rather than bugs |
-| `STYLE.md` | the UI style guide: canvas, palette, type, knob and chip anatomy, interaction rules |
-| `plan.md` | the design: generation/voice model, feedback topologies, fades, sync, phases |
-| `CLAUDE.md` | build commands, conventions, and the engine invariants to know before changing it |
+GitHub Actions builds macOS universal binaries and Windows binaries.
+Tags matching `v*` publish release archives. Check the
+[fork's releases](https://github.com/slhck/VarispeedDelay/releases) or
+[upstream releases](https://github.com/silvansky/VarispeedDelay/releases)
+for available builds.
 
-## Licence
+Upstream reports testing in Logic Pro (AU, macOS), FL Studio (VST3, Windows)
+and Ableton Live (VST3, Windows).
 
-This project uses JUCE under the **AGPLv3**, so any plugin binary built from this
-repository is a combined work covered by the AGPLv3 — see `LICENSE`. Distributing such a
-binary means making the complete corresponding source available to its recipients.
+## Development
 
-The code written for this project (`src/`, `tests/`, the CMake files) is additionally
-offered under the **MIT License** (`LICENSE-MIT`) when used independently of JUCE, so the
-delay engine and EQ can be reused freely. `COPYRIGHT.md` spells this out.
+- [AGENTS.md](AGENTS.md): build, screenshot and preset workflows; coding rules.
+- [plan.md](plan.md): engine architecture and parameter reference.
+- [STYLE.md](STYLE.md): layout, materials, colors and control drawing.
 
-## Status
+## License
 
-Engine, UI, sync, EQ and preset machinery are implemented; all three formats build
-warning-free and the unit tests pass. The AU passes `auval` and runs in Logic Pro; the
-VST3 runs in FL Studio and Ableton Live on Windows.
-
-Outstanding: factory preset *content* (the mechanism is done, but presets have to be
-dialled in by ear in the standalone), a pluginval run, and the by-ear tuning of glide,
-bend limits, clip threshold and interpolation order.
+Plugin binaries built with this repository's AGPL-licensed JUCE are covered by
+[AGPLv3](LICENSE). Distribution requires the complete corresponding source.
+The project's own code is also available under [MIT](LICENSE-MIT) when used
+independently of JUCE. See [COPYRIGHT.md](COPYRIGHT.md) for scope and attribution.

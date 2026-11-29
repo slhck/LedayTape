@@ -64,11 +64,15 @@ public:
         double   timeMs   = 500.0;
         bool     sync     = false;
         int      divIndex = 8;
-        TimeMode timeMode = TimeMode::Regrid;
+        TimeMode timeMode = TimeMode::Bend;
         double   speed    = 1.0;
+        float    lowCutHz = 0.0f, highCutHz = 0.0f;
+        float    wow = 0.0f, flutter = 0.0f;
+        double   motorMs = kSpeedGlideMs, spliceMs = kXfadeMaxMs;
         float    feedback = 0.5f;
         FbType   fbType   = FbType::Raw;
         bool     clip     = true;
+        bool     tapeSaturation = true;
         float    clipThresh = kClipThreshold;   // linear, not dB
         Spacing  spacing  = Spacing::Grid;
         Direction direction = Direction::Forward;
@@ -136,7 +140,8 @@ private:
         int written    = 0;
         int writer     = -1;
         int inputTaper = 0;   // crossfade into the recycled-only tail, 0 when there is none
-        void resetState() noexcept { inputLen = 0; written = 0; writer = -1; inputTaper = 0; }
+        PlaybackPyramid pyramid;
+        void resetState() noexcept { pyramid.reset(); inputLen = 0; written = 0; writer = -1; inputTaper = 0; }
     };
 
     /** One recorded window replaying itself faster and faster. CHAIN gives every window its
@@ -163,6 +168,8 @@ private:
         double retireLeft = 0.0, retireEnv = 1.0;
         float  env      = 0.0f;
         EqState eqState;
+        TapeFilterState tone[kMaxChainReps][2];
+        TapeClipState saturation[2];
     };
 
     bool   transportRestarted (int numSamples);
@@ -172,7 +179,7 @@ private:
     void   deactivateVoice (int index);
     int    allocVoice();
     double sourceLength (int slot) const;
-    float  readInterp (int slot, double pos, int ch) const;
+    float  readInterp (int slot, double pos, double rate, int ch) const;
     float  readAt (int slot, int idx, int ch) const;
     void   updateTail();
     void   publishUi();
@@ -183,15 +190,28 @@ private:
     void   startChainRep (int index, int rep, double gain, double rEff, float fb);
     void   retireChain (int index);
     int    allocChain();
-    float  ringRead (int start, double offset, int ch) const noexcept;
+    float  ringRead (int start, double offset, double rate, int len, int ch) const noexcept;
     double chainXfade (double dur) const noexcept;
     double chainMinRep (int len) const noexcept;
     int    periodFloor() const noexcept;
     double chainTailSeconds() const;
 
+    double playbackSpeed() noexcept;
+    float recycle (float x, TapeFilterState& tone, TapeClipState& saturation,
+                   bool clip, float threshold) noexcept;
+    void updateTape();
+
     Settings  settings;
     Transport transport;
     GraphicEQ eq;
+    PlaybackResampler resampler;
+    PlaybackPyramid ringPyramid;
+    std::array<float, TapeClipState::taps> clipKernel {};
+    juce::SmoothedValue<float> lowPoleSm { 1.0f }, highPoleSm { 0.0f }, wowSm, flutterSm;
+    juce::SmoothedValue<float> saturationSm;
+    float lowPole = 1.0f, highPole = 0.0f, saturationMix = 0.0f;
+    double wowPhase = 0.0, flutterPhase = 0.0, motorSetting = kSpeedGlideMs;
+    double spliceMaxSamples = 1.0;
 
     Gen   gens[kNumGenBuffers];
     Voice voices[kMaxVoices];

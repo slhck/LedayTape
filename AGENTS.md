@@ -1,65 +1,54 @@
-# CLAUDE.md
+# Contributor guide
 
-## Build
+## Build and test
 
 ```bash
-cd build && cmake --build . --config Release     # incremental
-cmake .. -DCMAKE_BUILD_TYPE=Release              # reconfigure after CMakeLists changes
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 8
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-Outputs: `build/VarispeedDelay_artefacts/Release/{Standalone,AU,VST3}/`
-Run: `open build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app`
-Install AU + auval: `./install-au.sh` (user scope; `--system` needs sudo)
-Tests: `cd build && ctest --output-on-failure` (engine unit tests + preset/parameter tests)
+Reconfigure after changing CMakeLists.txt or adding presets. Outputs are in
+`build/VarispeedDelay_artefacts/Release/{Standalone,AU,VST3}/`.
+Run the standalone with `open build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app`.
+`./install-au.sh` installs the AU for the current user and runs auval; `--system` needs sudo.
 
 ## Screenshots
 
-`VarispeedDelayShot` renders the editor into a PNG offscreen - it never opens a window, so
-it neither steals focus nor needs anything to be the frontmost app. That matters because
-macOS stops rendering a window whose Space is not the active one: capturing the running
-standalone fails outright (`could not create image from window`, and its accessibility tree
-reports no windows) whenever you are working on another Space.
+`VarispeedDelayShot` renders the plugin editor offscreen without opening a window.
+It works across macOS Spaces and does not take focus.
 
 ```bash
-cmake --build build --config Release --target VarispeedDelayShot   # not in the default build
-build/VarispeedDelayShot --list                                    # presets, parameter ids + ranges
+cmake --build build --config Release --target VarispeedDelayShot
+build/VarispeedDelayShot --list
 build/VarispeedDelayShot --out docs/screenshot.png --scale 2
 build/VarispeedDelayShot --out rev.png --scale 1 --param speed=0.5 --param direction=1
-build/VarispeedDelayShot --out oct.png --preset "Octave Tremolo"
 ```
 
-`--out` is relative to the working directory, `--scale 1` gives the design's 800x500 and
-`--scale 2` the retina 1600x1000. `--param <id>=<value>` repeats; values are plain numbers
-and a choice parameter takes its index. `--param` and `--preset` go through the APVTS, so
-the UI shows them exactly as it would in a host.
+- `--scale 1` renders 800x640; `--scale 2` renders 1600x1280.
+- `--out` is relative to the working directory.
+- Repeated `--param id=value` options use plain values; choices use indices.
+- `--preset "name"` applies a preset through APVTS before rendering.
+- `--audio ms` runs silence before capture (default 250 ms) to update engine readouts.
+- `--settle ms` pumps the message loop (default 400 ms) for UI attachments and snapshots.
 
-- `--audio <ms>` (default 250) runs that much silence through the processor first. The
-  period readout is engine state, and reads the prepared value until blocks have run.
-- `--settle <ms>` (default 400) then pumps the message loop so the editor's 30 Hz snapshot
-  and the parameter attachments catch up before the image is taken.
-- It is a console app, so `isStandaloneApp()` is false and the preset row stays hidden -
-  the image is the plugin's look, not the standalone's.
+The console tool hides the standalone preset row in Release builds.
 
 ## Architecture
 
-JUCE 8 plugin (VST3/AU/Standalone), C++20, JUCE submodule in `libs/JUCE`.
-Delay where each repetition is replayed at a different tape speed.
+JUCE 8, C++20, VST3/AU/Standalone. JUCE is a submodule in `libs/JUCE`.
+See [plan.md](plan.md) for engine design and [USAGE.md](USAGE.md) for user behavior.
 
-See `plan.md` for the full design: period/ping-pong buffer model, raw vs stable feedback,
-crossfade rules, parameter table, phases. `USAGE.md` documents the accepted behaviours.
-
-```
-src/DelayEngine.{h,cpp}    generation ring, voice pool, periods, fades, bend, sync, clip
-                           plus CHAIN's input ring and chain pool (processChain)
-src/Voice.h                per-voice state
-src/GraphicEQ.{h,cpp}      7 x stereo RBJ peaking biquad, POD coefficients
-src/Presets.{h,cpp}        embedded + user presets, reset-then-overlay apply
-src/LookAndFeel.{h,cpp}    tapedeck palette, knobs, switches, fonts
-src/PluginProcessor.*      APVTS layout, raw pointers, playhead, programs
-src/PluginEditor.*         fixed 800x500 content the editor scales, hover help footer
-tests/EngineTests.cpp      DelayEngine only, no AudioProcessor dependency
-tests/PresetTests.cpp      preset staleness + parameter round trips
-```
+- `DelayEngine`: generation and Chain processing, periods, fades, bend, sync, clip.
+- `Voice.h`: per-voice state.
+- `GraphicEQ`: seven stereo biquads with plain-data coefficients.
+- `TapeDSP.h`: octave playback buffers, sinc interpolation, damping and oversampling.
+- `Presets`: embedded/user presets, reset-then-overlay loading.
+- `LookAndFeel`: materials, palette, controls and fonts.
+- `PluginProcessor`: APVTS, playhead and host programs.
+- `PluginEditor`: fixed 800x640 content, scaling and hover help.
+- `tests/EngineTests.cpp`: engine tests without AudioProcessor.
+- `tests/PresetTests.cpp`: preset and parameter round trips.
 
 Engine invariants worth knowing before changing it:
 
@@ -69,7 +58,7 @@ Engine invariants worth knowing before changing it:
 - The period ends at the *current* effective T, not the length latched at the boundary —
   that is what makes a 20 s to 200 ms shrink react in 200 ms. TAPE spacing is the one
   exception, where the latched voice duration is the period.
-- The shortest period is the host's buffer size, not `kMinDelayMs` — that constant is only
+- The shortest period is the host's buffer size, not `kMinTimeParamMs` — that constant is only
   the `time_ms` parameter floor. The UI shows the real period when the clamp binds.
 - A generation records input for one period but its writing voice recycles past that at
   any rate below 1, so the buffer has a join at index `periodLen` that no voice envelope
@@ -114,69 +103,46 @@ Engine invariants worth knowing before changing it:
 
 ## UI
 
-`STYLE.md` is the visual system - canvas, palette, type scale, knob and chip anatomy,
-interaction rules. Read it before changing anything that is drawn. The design sheet it was
-derived from is in git at `2b9c6e2` (`design/05-tapedeck.svg`).
+Read [STYLE.md](STYLE.md) before changing drawing code.
 
-The invariants behind it:
-
-- `EditorContent` lays out at a fixed 800x500 and `VarispeedDelayEditor` scales it with a
-  single `AffineTransform`, so every number in `resized()` and `paint()` is a coordinate
-  off the design sheet. The footer zoom box and the corner resizer only resize the editor.
-- Fonts go through `uiFont`/`monoFont`, which use `withPointHeight`, so a size in the code
-  is the size on the sheet - `withHeight` would come out about 15 % small.
-- Knob extras ride on component properties the look-and-feel reads: `"split"` is where the
-  feedback arc turns red, `"alert"` turns a whole value arc red. Colours stay in
-  `LookAndFeel.cpp`; the editor only publishes state.
-- `paint()` reads a snapshot the 30 Hz timer refreshes, and the timer calls `repaint()`
-  only when that snapshot changes, so an idle UI is not repainting thirty times a second.
-- The time knob has no `SliderAttachment`. It rides the millisecond scale in both modes and
-  writes `time_div` in sync through `snapValue`, never `setValue` mid-drag, and both of its
-  parameter attachments ignore incoming values while the knob is held. That is what stops a
-  drag fighting the float round trip through the parameter.
-- `ValueField`'s label text is what seeds its editor, so it carries the unit. A field whose
-  unit the parameter's `getValueForText` cannot parse needs its own `onEdit` - that is why
-  delay time and speed have one.
+- Layout uses fixed 800x640 coordinates and one editor AffineTransform.
+- Use `uiFont`/`monoFont` with `withPointHeight`.
+- Publish knob state through `"split"` and `"alert"`; the look and feel selects colors.
+- Paint from the 30 Hz snapshot. Repaint only when it changes.
+- The time knob uses custom attachments and `snapValue` for sync divisions.
+  Ignore incoming updates during dragging; do not call `setValue` mid-drag.
+- ValueField text includes its unit. Add `onEdit` if the parameter cannot parse it.
 
 ## Conventions
 
-- Zero warnings. Verify with a Release build before committing.
+- Zero warnings. Verify a Release build before committing.
 - No allocation, locks or I/O on the audio thread.
-- Self-documenting code, no comments unless critical. Minimal diffs.
-- Commits: imperative, short, no period.
-- JUCE Font API: `juce::FontOptions`, not the deprecated float constructor.
-- Spacing is a 3-choice parameter and "Chain" is appended last, so the indices saved by
-  earlier releases still mean what they meant. Normalized host automation does break:
-  Tape moves from 1.0 to 0.5 and Chain takes 1.0. This is accepted before v1.0 and documented
-  in README.md; do not confuse saved choice-index compatibility with automation compatibility.
-- **ASCII only in string literals.** `juce::String (const char*)` decodes as Latin-1, not
-  UTF-8, so an em-dash or arrow in a UI string arrives as mojibake. Write `-`, not `—`.
-  Comments are unaffected.
+- Keep diffs small and code self-documenting. Comment only critical details.
+- Do not commit unless asked. Use short, imperative conventional commit subjects.
+- Use `juce::FontOptions` rather than the deprecated float constructor.
+- Append Spacing choices to preserve saved indices. Normalized host automation
+  compatibility differs; see README.md.
+- Use ASCII in string literals. `juce::String(const char*)` decodes Latin-1.
+  Draw special symbols as paths or use an explicit encoding API.
 
-## Presets
+## Preset authoring
 
-The `PRESET [combo] [Save...]` row appears in **every debug build** (all formats) and in
-the release standalone. Release plugin builds hide it and leave preset management to the
-host; `-DVSPD_PRESET_AUTHORING=ON` opts a release build back in.
-
-Authoring in the standalone:
+The preset row appears in every Debug build and the Release standalone.
+Release plugins use the host menu unless `-DVSPD_PRESET_AUTHORING=ON` is set.
 
 ```bash
-VSPD_PRESET_DIR=$PWD/presets \
+VSPD_PRESET_DIR="$PWD/presets" \
   build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app/Contents/MacOS/VarispeedDelay
 ```
 
-Authoring in a DAW — build Debug and point the DAW at `build-debug/.../Debug/VST3`:
+Run the binary directly to pass environment variables. Finder-launched DAWs use
+`~/Documents/VarispeedDelay/Presets` unless launched from a shell with
+`VSPD_PRESET_DIR`. The Save dialog shows the destination. Copy authored XML files
+into `presets/` and reconfigure to embed them.
+
+For DAW authoring, build Debug and load its VST3:
 
 ```bash
-cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug && cmake --build build-debug -j8
+cmake -B build-debug -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-debug --parallel 8
 ```
-
-A DAW launched from Finder will not have inherited `VSPD_PRESET_DIR`, so presets land in
-`~/Documents/VarispeedDelay/Presets` unless the DAW itself is started from a shell that
-sets it. The Save dialog prints the destination directory. Copy the files into `presets/`
-to commit them.
-
-Run the standalone binary directly — `open` does not pass environment variables through.
-Adding a preset file needs a `cmake ..` before it is embedded (CMake globs at configure
-time).
