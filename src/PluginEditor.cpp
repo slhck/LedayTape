@@ -8,7 +8,7 @@
  #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
 #endif
 
-using namespace vspd;
+using namespace leday;
 
 namespace
 {
@@ -304,15 +304,15 @@ void EditorContent::setHelp (juce::Component& c, const juce::String& text)
     c.getProperties().set ("help", text);
 }
 
-EditorContent::EditorContent (VarispeedDelayProcessor& p)
+EditorContent::EditorContent (LedayTapeProcessor& p)
     : proc (p)
 {
     buildControls();
 
     // Debug builds get the authoring row in every format, so presets can be dialled in
     // from a DAW as well as the standalone. Release plugin builds leave preset management
-    // to the host unless VSPD_PRESET_AUTHORING is set.
-#if JUCE_DEBUG || defined (VSPD_PRESET_AUTHORING)
+    // to the host unless LEDAY_PRESET_AUTHORING is set.
+#if JUCE_DEBUG || defined (LEDAY_PRESET_AUTHORING)
     showPresetRow = true;
 #elif JucePlugin_Build_Standalone
     showPresetRow = juce::JUCEApplicationBase::isStandaloneApp();
@@ -505,7 +505,7 @@ void EditorContent::buildControls()
     };
     addAndMakeVisible (zoomBox);
 
-    setHelp (presetBox, "Factory and user presets - user presets come from VSPD_PRESET_DIR");
+    setHelp (presetBox, "Factory and user presets - user presets come from LEDAY_PRESET_DIR");
     presetBox.onChange = [this]
     {
         const int idx = presetBox.getSelectedId() - 1;
@@ -769,7 +769,7 @@ void EditorContent::paint (juce::Graphics& g)
     drawFaceplate (g, getLocalBounds());
 
     g.setColour (juce::Colour (col::mid));
-    drawTracked (g, uiFont (10.0f, true), "VARISPEED DELAY", 24.0f, 25.0f, 2.8f);
+    drawTracked (g, uiFont (10.0f, true), "LEDAY TAPE", 24.0f, 25.0f, 2.8f);
 
     g.setColour (juce::Colour (col::divider).withAlpha (0.6f));
     g.drawHorizontalLine (38, 0.0f, (float) kDesignW);
@@ -1036,7 +1036,7 @@ void EditorContent::updateFooter()
             text << " | " << device->getName();
 #endif
 
-    text << " | v" << JucePlugin_VersionString << " (" << VARISPEEDDELAY_BUILD_DATE << ")";
+    text << " | v" << JucePlugin_VersionString << " (" << LEDAYTAPE_BUILD_DATE << ")";
 
     if (techInfo != text)
     {
@@ -1047,7 +1047,7 @@ void EditorContent::updateFooter()
 }
 
 //==============================================================================
-VarispeedDelayEditor::VarispeedDelayEditor (VarispeedDelayProcessor& p)
+LedayTapeEditor::LedayTapeEditor (LedayTapeProcessor& p)
     : AudioProcessorEditor (&p), content (p)
 {
     setLookAndFeel (&lnf);
@@ -1066,12 +1066,12 @@ VarispeedDelayEditor::VarispeedDelayEditor (VarispeedDelayProcessor& p)
     setSize (kDesignW, kDesignH);
 }
 
-VarispeedDelayEditor::~VarispeedDelayEditor()
+LedayTapeEditor::~LedayTapeEditor()
 {
     setLookAndFeel (nullptr);
 }
 
-void VarispeedDelayEditor::resized()
+void LedayTapeEditor::resized()
 {
     const float scale = (float) getWidth() / (float) kDesignW;
     content.setBounds (0, 0, kDesignW, kDesignH);

@@ -26,7 +26,7 @@ in `paint()` and interactive components in `resized()`.
 
 ## Materials and colors
 
-Colors live in `vspd::col` in `LookAndFeel.h`. Drawing belongs in LookAndFeel.cpp;
+Colors live in `leday::col` in `LookAndFeel.h`. Drawing belongs in LookAndFeel.cpp;
 the editor publishes control state.
 
 | Token | Hex | Use |
@@ -49,7 +49,7 @@ the editor publishes control state.
 | metalLight | #D7C6A4 | metal highlights |
 | pointer | #FFF0CE | knob and fader index lines |
 
-`assets/faceplate.png` is embedded with `VarispeedDelayAssets` and drawn at 65%
+`assets/faceplate.png` is embedded with `LedayTapeAssets` and drawn at 65%
 opacity over the faceplate gradient. Dark header and footer strips separate
 utility controls from the main surface. Screw heads and the outer rim are drawn
 in code. Use restrained gradients for physical depth; keep texture behind text.

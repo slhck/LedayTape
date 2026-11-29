@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace vspd
+namespace leday
 {
 
 inline constexpr int kNumEqBands = 7;
@@ -58,4 +58,4 @@ private:
     Biquad c[kNumEqStages][kNumEqBands];
 };
 
-} // namespace vspd
+} // namespace leday

@@ -2,7 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-namespace vspd
+namespace leday
 {
 namespace col
 {
@@ -51,12 +51,12 @@ void  drawTracked (juce::Graphics&, const juce::Font&, const juce::String&,
                    float x, float baseline, float tracking);
 void  drawTrackedCentred (juce::Graphics&, const juce::Font&, const juce::String&,
                           float centreX, float baseline, float tracking);
-} // namespace vspd
+} // namespace leday
 
-class VarispeedLookAndFeel : public juce::LookAndFeel_V4
+class LedayLookAndFeel : public juce::LookAndFeel_V4
 {
 public:
-    VarispeedLookAndFeel();
+    LedayLookAndFeel();
 
     void drawRotarySlider (juce::Graphics&, int x, int y, int width, int height,
                            float sliderPos, float startAngle, float endAngle,

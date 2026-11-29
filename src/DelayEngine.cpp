@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace vspd
+namespace leday
 {
 
 namespace
@@ -1492,4 +1492,4 @@ int DelayEngine::getVoiceSnapshot (VoiceInfo* dest, int maxCount) const
     return count;
 }
 
-} // namespace vspd
+} // namespace leday

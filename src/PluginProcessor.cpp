@@ -2,7 +2,7 @@
 #include "PluginEditor.h"
 #include "SpeedText.h"
 
-using namespace vspd;
+using namespace leday;
 
 namespace
 {
@@ -20,7 +20,7 @@ juce::StringArray divisionNames()
 }
 }
 
-VarispeedDelayProcessor::VarispeedDelayProcessor()
+LedayTapeProcessor::LedayTapeProcessor()
     : AudioProcessor (BusesProperties()
         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
@@ -31,7 +31,7 @@ VarispeedDelayProcessor::VarispeedDelayProcessor()
     setLatencySamples (0);
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::createLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout LedayTapeProcessor::createLayout()
 {
     using Float  = juce::AudioParameterFloat;
     using Bool   = juce::AudioParameterBool;
@@ -145,7 +145,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VarispeedDelayProcessor::cre
     return layout;
 }
 
-void VarispeedDelayProcessor::cacheParameterPointers()
+void LedayTapeProcessor::cacheParameterPointers()
 {
     pTimeMs   = apvts.getRawParameterValue (pid::timeMs);
     pTimeSync = apvts.getRawParameterValue (pid::timeSync);
@@ -172,14 +172,14 @@ void VarispeedDelayProcessor::cacheParameterPointers()
         pEqBand[i] = apvts.getRawParameterValue (pid::eqBand (i));
 }
 
-void VarispeedDelayProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void LedayTapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     pushSettings();
     engine.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getTotalNumOutputChannels()));
     setLatencySamples (0);
 }
 
-bool VarispeedDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool LedayTapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto& out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
@@ -187,7 +187,7 @@ bool VarispeedDelayProcessor::isBusesLayoutSupported (const BusesLayout& layouts
     return layouts.getMainInputChannelSet() == out;
 }
 
-void VarispeedDelayProcessor::pushSettings()
+void LedayTapeProcessor::pushSettings()
 {
     DelayEngine::Settings s;
     s.timeMs   = (double) pTimeMs->load();
@@ -215,7 +215,7 @@ void VarispeedDelayProcessor::pushSettings()
     engine.setSettings (s);
 }
 
-void VarispeedDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void LedayTapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -257,18 +257,18 @@ void VarispeedDelayProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
     engine.process (buffer);
 }
 
-juce::AudioProcessorEditor* VarispeedDelayProcessor::createEditor()
+juce::AudioProcessorEditor* LedayTapeProcessor::createEditor()
 {
-    return new VarispeedDelayEditor (*this);
+    return new LedayTapeEditor (*this);
 }
 
 //==============================================================================
-int VarispeedDelayProcessor::getNumPrograms()
+int LedayTapeProcessor::getNumPrograms()
 {
     return juce::jmax (1, presets.numEmbedded());
 }
 
-void VarispeedDelayProcessor::setCurrentProgram (int index)
+void LedayTapeProcessor::setCurrentProgram (int index)
 {
     if (presets.numEmbedded() == 0) { currentProgram = 0; return; }
     if (index < 0 || index >= presets.numEmbedded()) return;
@@ -276,19 +276,19 @@ void VarispeedDelayProcessor::setCurrentProgram (int index)
     presets.apply (index);
 }
 
-const juce::String VarispeedDelayProcessor::getProgramName (int index)
+const juce::String LedayTapeProcessor::getProgramName (int index)
 {
     if (presets.numEmbedded() == 0) return "Default";
     return presets.getName (index);
 }
 
-void VarispeedDelayProcessor::getStateInformation (juce::MemoryBlock& destData)
+void LedayTapeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destData);
 }
 
-void VarispeedDelayProcessor::setStateInformation (const void* data, int sizeInBytes)
+void LedayTapeProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
     {
@@ -311,5 +311,5 @@ void VarispeedDelayProcessor::setStateInformation (const void* data, int sizeInB
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new VarispeedDelayProcessor();
+    return new LedayTapeProcessor();
 }

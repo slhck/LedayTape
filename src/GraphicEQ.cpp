@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace vspd
+namespace leday
 {
 
 void GraphicEQ::prepare (double sampleRate)
@@ -51,4 +51,4 @@ void GraphicEQ::computeBand (int band, int stage) noexcept
     k.a2 = (float) (a2 / a0);
 }
 
-} // namespace vspd
+} // namespace leday

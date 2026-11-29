@@ -29,7 +29,7 @@ jobs:
         id: ver
         shell: bash
         run: |
-          v=$(sed -n 's/.*project(VarispeedDelay VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
+          v=$(sed -n 's/.*project(LedayTape VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "building $v"
 
@@ -57,16 +57,16 @@ jobs:
           V: ${{ steps.ver.outputs.version }}
         run: |
           mkdir -p artifacts
-          A=build/VarispeedDelay_artefacts/Release
-          for pair in "AU/VarispeedDelay.component:AU" \
-                      "VST3/VarispeedDelay.vst3:VST3" \
-                      "Standalone/VarispeedDelay.app:Standalone"; do
+          A=build/LedayTape_artefacts/Release
+          for pair in "AU/LedayTape.component:AU" \
+                      "VST3/LedayTape.vst3:VST3" \
+                      "Standalone/LedayTape.app:Standalone"; do
             src="${pair%%:*}"; label="${pair##*:}"
             codesign --force --deep --sign - "$A/$src"
             ditto -c -k --sequesterRsrc --keepParent \
-              "$A/$src" "artifacts/VarispeedDelay-$V-macOS-$label.zip"
+              "$A/$src" "artifacts/LedayTape-$V-macOS-$label.zip"
           done
-          lipo -archs "$A/Standalone/VarispeedDelay.app/Contents/MacOS/VarispeedDelay"
+          lipo -archs "$A/Standalone/LedayTape.app/Contents/MacOS/LedayTape"
           ls -lh artifacts
 
       - name: Package (Windows)
@@ -76,16 +76,16 @@ jobs:
           V: ${{ steps.ver.outputs.version }}
         run: |
           New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-          $a = "build/VarispeedDelay_artefacts/Release"
-          Compress-Archive -Path "$a/VST3/VarispeedDelay.vst3" `
-            -DestinationPath "artifacts/VarispeedDelay-$env:V-Windows-VST3.zip"
-          Compress-Archive -Path "$a/Standalone/VarispeedDelay.exe" `
-            -DestinationPath "artifacts/VarispeedDelay-$env:V-Windows-Standalone.zip"
+          $a = "build/LedayTape_artefacts/Release"
+          Compress-Archive -Path "$a/VST3/LedayTape.vst3" `
+            -DestinationPath "artifacts/LedayTape-$env:V-Windows-VST3.zip"
+          Compress-Archive -Path "$a/Standalone/LedayTape.exe" `
+            -DestinationPath "artifacts/LedayTape-$env:V-Windows-Standalone.zip"
           Get-ChildItem artifacts
 
       - uses: actions/upload-artifact@v7
         with:
-          name: VarispeedDelay-${{ matrix.name }}
+          name: LedayTape-${{ matrix.name }}
           path: artifacts/*.zip
           if-no-files-found: error
 
@@ -109,5 +109,5 @@ jobs:
         run: |
           gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
             || gh release create "$TAG" --repo "$REPO" \
-                 --title "VarispeedDelay ${TAG#v}" --generate-notes
+                 --title "LedayTape ${TAG#v}" --generate-notes
           gh release upload "$TAG" --repo "$REPO" dist/*.zip --clobber

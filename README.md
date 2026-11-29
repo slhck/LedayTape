@@ -1,13 +1,11 @@
-# Varispeed Delay
+# Leday Tape
 
-[![build](https://github.com/slhck/VarispeedDelay/actions/workflows/build.yml/badge.svg)](https://github.com/slhck/VarispeedDelay/actions/workflows/build.yml)
+[![build](https://github.com/slhck/LedayTape/actions/workflows/build.yml/badge.svg)](https://github.com/slhck/LedayTape/actions/workflows/build.yml)
 
 A VST3, AU and standalone delay that changes the playback speed of each repeat.
 Pitch and duration change together. Slow repeats overlap; fast repeats get shorter.
 
-![Varispeed Delay interface](docs/screenshot.png)
-
-Fork of [Valentine Silvansky's VarispeedDelay](https://github.com/silvansky/VarispeedDelay), but with a better tape delay engine that just sounds — at least in my opinion — way more realistic. It's based on "Efficient emulation of tape-like delay modulation behavior" by Vadim Zavalishin and Julian Parker.
+![Leday Tape interface](docs/screenshot.png)
 
 Features:
 
@@ -29,21 +27,21 @@ See [USAGE.md](USAGE.md) for controls, timing and tail behavior.
 Requires CMake 3.22 or later and a C++20 toolchain. JUCE is included as a submodule.
 
 ```bash
-git clone --recurse-submodules https://github.com/slhck/VarispeedDelay.git
-cd VarispeedDelay
+git clone --recurse-submodules https://github.com/slhck/LedayTape.git
+cd LedayTape
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel 8
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Builds go to `build/VarispeedDelay_artefacts/Release/`, grouped by format.
+Builds go to `build/LedayTape_artefacts/Release/`, grouped by format.
 The standalone app runs without a DAW. On macOS, start it with:
 
 ```bash
-open build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app
+open build/LedayTape_artefacts/Release/Standalone/LedayTape.app
 ```
 
-On Windows, run `build\VarispeedDelay_artefacts\Release\Standalone\VarispeedDelay.exe`.
+On Windows, run `build\LedayTape_artefacts\Release\Standalone\LedayTape.exe`.
 
 Select the audio interface and input channels under Options > Audio/MIDI Settings.
 If the input and output are the same device, JUCE mutes the input to prevent
@@ -56,11 +54,9 @@ Use `--system` for a system-wide installation, which requires sudo.
 
 GitHub Actions builds macOS universal binaries and Windows binaries.
 Tags matching `v*` publish release archives. Check the
-[fork's releases](https://github.com/slhck/VarispeedDelay/releases) or
-[upstream releases](https://github.com/silvansky/VarispeedDelay/releases)
-for available builds.
+[releases](https://github.com/slhck/LedayTape/releases) for available builds.
 
-Upstream reports testing in Logic Pro (AU, macOS), FL Studio (VST3, Windows)
+The upstream project was tested in Logic Pro (AU, macOS), FL Studio (VST3, Windows)
 and Ableton Live (VST3, Windows).
 
 ## Development
@@ -70,6 +66,8 @@ and Ableton Live (VST3, Windows).
 - [STYLE.md](STYLE.md): layout, materials, colors and control drawing.
 
 ## License
+
+Leday Tape is a fork of [Valentine Silvansky's VarispeedDelay](https://github.com/silvansky/VarispeedDelay), but with a better tape delay engine that just sounds — at least in my opinion — way more realistic. It's based on "Efficient emulation of tape-like delay modulation behavior" by Vadim Zavalishin and Julian Parker.
 
 Plugin binaries built with this repository's AGPL-licensed JUCE are covered by
 [AGPLv3](LICENSE). Distribution requires the complete corresponding source.

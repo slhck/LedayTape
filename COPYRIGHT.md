@@ -1,6 +1,6 @@
 # Licensing
 
-VarispeedDelay links the [JUCE](https://juce.com) framework, which is dual-licensed under
+Leday Tape links the [JUCE](https://juce.com) framework, which is dual-licensed under
 the AGPLv3 and a commercial JUCE licence. This project uses JUCE under the **AGPLv3**.
 
 ## The project as a whole

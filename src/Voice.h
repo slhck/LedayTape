@@ -3,7 +3,7 @@
 #include "GraphicEQ.h"
 #include "TapeDSP.h"
 
-namespace vspd
+namespace leday
 {
 
 enum class FbType { Raw = 0, Stable };
@@ -49,4 +49,4 @@ struct Voice
     EqState eqOut, eqRec;         // eqRec: Stable's unity copy, or Reverse Raw's mirror read
 };
 
-} // namespace vspd
+} // namespace leday

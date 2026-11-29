@@ -1,15 +1,16 @@
 cmake_minimum_required(VERSION 3.22)
-project(VarispeedDelay VERSION 0.4.0)
+project(LedayTape VERSION 0.4.0)
 
 add_subdirectory(libs/JUCE)
 
-juce_add_plugin(VarispeedDelay
+juce_add_plugin(LedayTape
     COMPANY_NAME "Werner Robitza"
-    BUNDLE_ID "info.slhck.VarispeedDelay"
-    PLUGIN_MANUFACTURER_CODE VSil
-    PLUGIN_CODE Vspd
+    BUNDLE_ID "info.slhck.LedayTape"
+    PLUGIN_MANUFACTURER_CODE Slhk
+    PLUGIN_CODE Ldtp
     FORMATS VST3 AU Standalone
-    PRODUCT_NAME "VarispeedDelay"
+    PRODUCT_NAME "LedayTape"
+    PLUGIN_NAME "Leday Tape"
     COMPANY_WEBSITE "https://github.com/slhck"
     COMPANY_EMAIL "werner.robitza@gmail.com"
     DESCRIPTION "Delay that replays each repetition at a different tape speed"
@@ -25,36 +26,36 @@ juce_add_plugin(VarispeedDelay
     # preset directory is surfaced only by authoring builds.
     AU_SANDBOX_SAFE TRUE
     MICROPHONE_PERMISSION_ENABLED TRUE
-    MICROPHONE_PERMISSION_TEXT "VarispeedDelay needs audio input to process live signal."
+    MICROPHONE_PERMISSION_TEXT "Leday Tape needs audio input to process live signal."
 )
 
-set(VSPD_ENGINE_SOURCES
+set(LEDAY_ENGINE_SOURCES
     src/DelayEngine.cpp
     src/GraphicEQ.cpp
 )
 
-target_sources(VarispeedDelay PRIVATE
-    ${VSPD_ENGINE_SOURCES}
+target_sources(LedayTape PRIVATE
+    ${LEDAY_ENGINE_SOURCES}
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/LookAndFeel.cpp
     src/Presets.cpp
 )
 
-juce_add_binary_data(VarispeedDelayAssets
+juce_add_binary_data(LedayTapeAssets
     HEADER_NAME VintageAssets.h
     NAMESPACE VintageAssets
     SOURCES assets/faceplate.png
 )
-target_link_libraries(VarispeedDelay PRIVATE VarispeedDelayAssets)
+target_link_libraries(LedayTape PRIVATE LedayTapeAssets)
 
 # Debug builds always show the preset authoring row; this opts a release build in too.
-option(VSPD_PRESET_AUTHORING "Show the preset authoring row in release plugin builds" OFF)
-if(VSPD_PRESET_AUTHORING)
-    target_compile_definitions(VarispeedDelay PRIVATE VSPD_PRESET_AUTHORING=1)
+option(LEDAY_PRESET_AUTHORING "Show the preset authoring row in release plugin builds" OFF)
+if(LEDAY_PRESET_AUTHORING)
+    target_compile_definitions(LedayTape PRIVATE LEDAY_PRESET_AUTHORING=1)
 endif()
 
-target_compile_definitions(VarispeedDelay PUBLIC
+target_compile_definitions(LedayTape PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
@@ -62,26 +63,26 @@ target_compile_definitions(VarispeedDelay PUBLIC
 
 # Factory presets are authored in the standalone; CMake globs at configure time, so a new
 # preset file needs a `cmake ..` before it is embedded.
-file(GLOB VSPD_PRESET_FILES "${CMAKE_CURRENT_SOURCE_DIR}/presets/*.xml")
-if(VSPD_PRESET_FILES)
-    juce_add_binary_data(VarispeedDelayPresets SOURCES ${VSPD_PRESET_FILES})
-    target_link_libraries(VarispeedDelay PRIVATE VarispeedDelayPresets)
-    target_compile_definitions(VarispeedDelay PRIVATE VSPD_HAS_PRESETS=1)
+file(GLOB LEDAY_PRESET_FILES "${CMAKE_CURRENT_SOURCE_DIR}/presets/*.xml")
+if(LEDAY_PRESET_FILES)
+    juce_add_binary_data(LedayTapePresets SOURCES ${LEDAY_PRESET_FILES})
+    target_link_libraries(LedayTape PRIVATE LedayTapePresets)
+    target_compile_definitions(LedayTape PRIVATE LEDAY_HAS_PRESETS=1)
 endif()
 
-add_custom_target(VarispeedDelay_BuildDate ALL
+add_custom_target(LedayTape_BuildDate ALL
     COMMAND ${CMAKE_COMMAND}
         -DINPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildDate.h.in
         -DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/BuildDate.h
         -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildDate.cmake
     COMMENT "Updating build date"
 )
-add_dependencies(VarispeedDelay VarispeedDelay_BuildDate)
-target_include_directories(VarispeedDelay PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+add_dependencies(LedayTape LedayTape_BuildDate)
+target_include_directories(LedayTape PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
-target_compile_features(VarispeedDelay PUBLIC cxx_std_20)
+target_compile_features(LedayTape PUBLIC cxx_std_20)
 
-target_link_libraries(VarispeedDelay
+target_link_libraries(LedayTape
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp
@@ -93,23 +94,23 @@ target_link_libraries(VarispeedDelay
 )
 
 # ---- engine unit tests (must not depend on AudioProcessor) -------------------
-juce_add_console_app(VarispeedDelayTests PRODUCT_NAME "VarispeedDelayTests")
+juce_add_console_app(LedayTapeTests PRODUCT_NAME "LedayTapeTests")
 
-target_sources(VarispeedDelayTests PRIVATE
-    ${VSPD_ENGINE_SOURCES}
+target_sources(LedayTapeTests PRIVATE
+    ${LEDAY_ENGINE_SOURCES}
     tests/EngineTests.cpp
 )
 
-target_include_directories(VarispeedDelayTests PRIVATE src)
-target_compile_features(VarispeedDelayTests PRIVATE cxx_std_20)
+target_include_directories(LedayTapeTests PRIVATE src)
+target_compile_features(LedayTapeTests PRIVATE cxx_std_20)
 
-target_compile_definitions(VarispeedDelayTests PRIVATE
+target_compile_definitions(LedayTapeTests PRIVATE
     JUCE_STANDALONE_APPLICATION=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
 
-target_link_libraries(VarispeedDelayTests
+target_link_libraries(LedayTapeTests
     PRIVATE
         juce::juce_audio_basics
         juce::juce_recommended_config_flags
@@ -117,15 +118,15 @@ target_link_libraries(VarispeedDelayTests
 )
 
 # ---- preset / parameter tests (need the APVTS, so they link the shared code) -
-add_executable(VarispeedDelayPresetTests tests/PresetTests.cpp)
-add_dependencies(VarispeedDelayPresetTests VarispeedDelay_BuildDate)
+add_executable(LedayTapePresetTests tests/PresetTests.cpp)
+add_dependencies(LedayTapePresetTests LedayTape_BuildDate)
 
-target_include_directories(VarispeedDelayPresetTests PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_features(VarispeedDelayPresetTests PRIVATE cxx_std_20)
+target_include_directories(LedayTapePresetTests PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_features(LedayTapePresetTests PRIVATE cxx_std_20)
 
-target_link_libraries(VarispeedDelayPresetTests
+target_link_libraries(LedayTapePresetTests
     PRIVATE
-        VarispeedDelay
+        LedayTape
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_audio_processors
@@ -135,15 +136,15 @@ target_link_libraries(VarispeedDelayPresetTests
 
 # ---- offscreen screenshot tool (renders the editor without a window) --------
 # Out of ALL: docs tooling, and CI has no reason to pay for another JUCE compile.
-add_executable(VarispeedDelayShot EXCLUDE_FROM_ALL tools/Screenshot.cpp)
-add_dependencies(VarispeedDelayShot VarispeedDelay_BuildDate)
+add_executable(LedayTapeShot EXCLUDE_FROM_ALL tools/Screenshot.cpp)
+add_dependencies(LedayTapeShot LedayTape_BuildDate)
 
-target_include_directories(VarispeedDelayShot PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
-target_compile_features(VarispeedDelayShot PRIVATE cxx_std_20)
+target_include_directories(LedayTapeShot PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
+target_compile_features(LedayTapeShot PRIVATE cxx_std_20)
 
-target_link_libraries(VarispeedDelayShot
+target_link_libraries(LedayTapeShot
     PRIVATE
-        VarispeedDelay
+        LedayTape
         juce::juce_audio_utils
         juce::juce_dsp
         juce::juce_audio_processors
@@ -152,5 +153,5 @@ target_link_libraries(VarispeedDelayShot
 )
 
 enable_testing()
-add_test(NAME engine COMMAND VarispeedDelayTests)
-add_test(NAME presets COMMAND VarispeedDelayPresetTests)
+add_test(NAME engine COMMAND LedayTapeTests)
+add_test(NAME presets COMMAND LedayTapePresetTests)

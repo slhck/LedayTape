@@ -82,7 +82,7 @@ juce::StringArray treeIds (const juce::ValueTree& tree)
     return ids;
 }
 
-void setAll (VarispeedDelayProcessor& p, float normalised)
+void setAll (LedayTapeProcessor& p, float normalised)
 {
     for (auto* param : p.getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
@@ -92,7 +92,7 @@ void setAll (VarispeedDelayProcessor& p, float normalised)
 //==============================================================================
 void testEmbeddedPresetsAreCurrent()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     auto& pm = p.getPresets();
     const auto ids = registeredIds (p);
 
@@ -109,7 +109,7 @@ void testEmbeddedPresetsAreCurrent()
 
 void testFactoryPrograms()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     auto& state = p.getAPVTS();
     const char* names[] { "Default", "Warm Tape", "Slapback", "Dark Dub", "Dotted Eighth",
                           "Worn Tape", "Half Speed Wash", "Rising Fifths", "Reverse Bloom" };
@@ -165,7 +165,7 @@ void testFactoryPrograms()
 
 void testRoundTrip()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
 
     setAll (p, 0.37f);
     const auto snapshot = p.getPresets().capture().createCopy();
@@ -198,7 +198,7 @@ void testRoundTrip()
 
 void testNoPresetBleed()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
 
     // "Preset A" moves everything away from the default
     setAll (p, 0.9f);
@@ -227,13 +227,13 @@ void testNoPresetBleed()
 
 void testStateRoundTrip()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     setAll (p, 0.61f);
 
     juce::MemoryBlock block;
     p.getStateInformation (block);
 
-    VarispeedDelayProcessor q;
+    LedayTapeProcessor q;
     q.setStateInformation (block.getData(), (int) block.getSize());
 
     // compare snapped denormalised values: bools and choices only quantise on a round trip
@@ -254,7 +254,7 @@ void testStateRoundTrip()
 
 void testProcessorBasics()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     p.prepareToPlay (48000.0, 512);
 
     check (p.getLatencySamples() == 0, "reports zero latency");
@@ -278,7 +278,7 @@ void testProcessorBasics()
 }
 void testProcessBlockDoesNotAllocate()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     FakePlayHead playHead;
     p.setPlayHead (&playHead);
     p.getAPVTS().getParameter (pid::saturation)->setValue (1.0f);
@@ -325,7 +325,7 @@ namespace
 {
 void testLegacyTapeDefaults()
 {
-    VarispeedDelayProcessor p;
+    LedayTapeProcessor p;
     auto legacy = p.getAPVTS().copyState();
     const char* ids[] { pid::lowCut, pid::highCut, pid::wow, pid::flutter,
                        pid::motor, pid::splice, pid::saturation };
@@ -347,12 +347,12 @@ void testLegacyTapeDefaults()
 
 void testSpeedEntry()
 {
-    check (vspd::parseSpeed ("1/2").value_or (0.0f) == 0.5f, "fraction selects half speed");
-    check (vspd::parseSpeed ("1/4 x").value_or (0.0f) == 0.25f, "fraction with unit selects quarter speed");
-    check (vspd::parseSpeed ("-12s").value_or (0.0f) == 0.5f, "semitones select half speed");
+    check (leday::parseSpeed ("1/2").value_or (0.0f) == 0.5f, "fraction selects half speed");
+    check (leday::parseSpeed ("1/4 x").value_or (0.0f) == 0.25f, "fraction with unit selects quarter speed");
+    check (leday::parseSpeed ("-12s").value_or (0.0f) == 0.5f, "semitones select half speed");
     for (auto* text : { "", "garbage", "1/0", "1/2/3", "NaN", "inf", "0", "-2", "2oops" })
-        check (! vspd::parseSpeed (text).has_value(), juce::String ("reject ") + text);
-    VarispeedDelayProcessor p;
+        check (! leday::parseSpeed (text).has_value(), juce::String ("reject ") + text);
+    LedayTapeProcessor p;
     EditorContent editor (p);
     auto* parameter = p.getAPVTS().getParameter (pid::speed);
     for (auto* child : editor.getChildren())
@@ -375,7 +375,7 @@ int main()
 {
     const juce::ScopedJuceInitialiser_GUI juceInit;
 
-    std::printf ("VarispeedDelay preset / parameter tests\n");
+    std::printf ("LedayTape preset / parameter tests\n");
 
     test ("factory programs", testFactoryPrograms);
     test ("legacy tape defaults", testLegacyTapeDefaults);

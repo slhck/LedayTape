@@ -78,7 +78,7 @@ public:
 private:
     juce::RangedAudioParameter& param;
     juce::String numberText, unitText;
-    juce::Colour numberColour { vspd::col::text };
+    juce::Colour numberColour { leday::col::text };
     float numPt, uPt;
     bool mono = false;
 };
@@ -88,7 +88,7 @@ class EditorContent : public juce::Component,
                       private juce::Timer
 {
 public:
-    explicit EditorContent (VarispeedDelayProcessor&);
+    explicit EditorContent (LedayTapeProcessor&);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -121,7 +121,7 @@ private:
 
     static void setHelp (juce::Component& c, const juce::String& text);
 
-    VarispeedDelayProcessor& proc;
+    LedayTapeProcessor& proc;
 
     std::unique_ptr<ParamSlider> timeKnob, speedKnob, feedbackKnob, clipKnob, drySlider, wetSlider;
     std::unique_ptr<ValueField>  timeField, speedField, feedbackField, clipField, dryField, wetField;
@@ -166,17 +166,17 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EditorContent)
 };
 
-class VarispeedDelayEditor : public juce::AudioProcessorEditor
+class LedayTapeEditor : public juce::AudioProcessorEditor
 {
 public:
-    explicit VarispeedDelayEditor (VarispeedDelayProcessor&);
-    ~VarispeedDelayEditor() override;
+    explicit LedayTapeEditor (LedayTapeProcessor&);
+    ~LedayTapeEditor() override;
 
     void resized() override;
 
 private:
-    VarispeedLookAndFeel lnf;
+    LedayLookAndFeel lnf;
     EditorContent content;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VarispeedDelayEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LedayTapeEditor)
 };

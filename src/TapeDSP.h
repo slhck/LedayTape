@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace vspd
+namespace leday
 {
 /** Streaming octave pyramid. Each level is a filtered 2:1 decimation; its
     causal FIR delay is compensated when reading. Storage is allocated in prepare. */
@@ -421,4 +421,4 @@ private:
     double      lastPitchRatio = 1.0;
     double      lastReadPos = 0.0;
 };
-} // namespace vspd
+} // namespace leday

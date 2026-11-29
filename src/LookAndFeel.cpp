@@ -1,9 +1,9 @@
 #include "LookAndFeel.h"
 #include "VintageAssets.h"
 
-using namespace vspd;
+using namespace leday;
 
-namespace vspd
+namespace leday
 {
 juce::Font uiFont (float pt, bool bold)
 {
@@ -87,9 +87,9 @@ void fillKnobFace (juce::Graphics& g, juce::Point<float> centre, float radius)
     g.drawEllipse (body.reduced (radius * 0.24f), 0.7f);
 }
 } // namespace
-} // namespace vspd
+} // namespace leday
 
-void vspd::drawFaceplate (juce::Graphics& g, juce::Rectangle<int> bounds)
+void leday::drawFaceplate (juce::Graphics& g, juce::Rectangle<int> bounds)
 {
     const auto b = bounds.toFloat();
     g.setGradientFill (juce::ColourGradient (juce::Colour (col::panel), 0.0f, 0.0f,
@@ -119,7 +119,7 @@ void vspd::drawFaceplate (juce::Graphics& g, juce::Rectangle<int> bounds)
     }
 }
 
-void vspd::drawControlFace (juce::Graphics& g, juce::Rectangle<float> r, bool on, bool enabled)
+void leday::drawControlFace (juce::Graphics& g, juce::Rectangle<float> r, bool on, bool enabled)
 {
     const float alpha = enabled ? 1.0f : 0.45f;
     g.setColour (juce::Colour (col::shadow).withAlpha (alpha));
@@ -136,7 +136,7 @@ void vspd::drawControlFace (juce::Graphics& g, juce::Rectangle<float> r, bool on
     g.drawHorizontalLine (juce::roundToInt (r.getY() + 2.0f), r.getX() + 3.0f, r.getRight() - 3.0f);
 }
 
-VarispeedLookAndFeel::VarispeedLookAndFeel()
+LedayLookAndFeel::LedayLookAndFeel()
 {
     setColour (juce::ResizableWindow::backgroundColourId, juce::Colour (col::background));
     setColour (juce::Label::textColourId,                 juce::Colour (col::text));
@@ -168,7 +168,7 @@ VarispeedLookAndFeel::VarispeedLookAndFeel()
     setColour (juce::CaretComponent::caretColourId,       juce::Colour (col::accent));
 }
 
-void VarispeedLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
+void LedayLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height,
                                              float sliderPos, float startAngle, float endAngle,
                                              juce::Slider& s)
 {
@@ -237,7 +237,7 @@ void VarispeedLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, in
     }
 }
 
-void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
+void LedayLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height,
                                              float sliderPos, float, float,
                                              juce::Slider::SliderStyle style, juce::Slider& s)
 {
@@ -278,7 +278,7 @@ void VarispeedLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, in
     g.fillRect (thumb.getX() + 4.0f, thumb.getCentreY() - 0.5f, thumb.getWidth() - 8.0f, 1.0f);
 }
 
-void VarispeedLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b,
+void LedayLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b,
                                                  const juce::Colour&, bool highlighted, bool down)
 {
     drawControlFace (g, b.getLocalBounds().toFloat(), b.getToggleState(), b.isEnabled());
@@ -289,7 +289,7 @@ void VarispeedLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button
     }
 }
 
-void VarispeedLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
+void LedayLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
     const bool on = b.getToggleState();
     g.setFont (uiFont (9.0f, on));
@@ -298,7 +298,7 @@ void VarispeedLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& 
     g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred, false);
 }
 
-void VarispeedLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool,
+void LedayLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool,
                                          int, int, int, int, juce::ComboBox& box)
 {
     const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height);
@@ -314,13 +314,13 @@ void VarispeedLookAndFeel::drawComboBox (juce::Graphics& g, int width, int heigh
                                                  juce::PathStrokeType::rounded));
 }
 
-void VarispeedLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
+void LedayLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
     label.setBounds (8, 0, box.getWidth() - 24, box.getHeight());
     label.setFont (getComboBoxFont (box));
 }
 
-void VarispeedLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int height, bool, bool)
+void LedayLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int height, bool, bool)
 {
     g.setColour (juce::Colour (col::dim).withAlpha (0.5f));
     const float w = (float) width, h = (float) height;
@@ -331,17 +331,17 @@ void VarispeedLookAndFeel::drawCornerResizer (juce::Graphics& g, int width, int 
     }
 }
 
-juce::Font VarispeedLookAndFeel::getLabelFont (juce::Label& l)
+juce::Font LedayLookAndFeel::getLabelFont (juce::Label& l)
 {
     return l.getFont();
 }
 
-juce::Font VarispeedLookAndFeel::getComboBoxFont (juce::ComboBox&)
+juce::Font LedayLookAndFeel::getComboBoxFont (juce::ComboBox&)
 {
     return uiFont (10.0f);
 }
 
-juce::Font VarispeedLookAndFeel::getPopupMenuFont()
+juce::Font LedayLookAndFeel::getPopupMenuFont()
 {
     return uiFont (11.0f);
 }

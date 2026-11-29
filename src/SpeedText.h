@@ -5,7 +5,7 @@
 #include <optional>
 #include <cmath>
 
-namespace vspd
+namespace leday
 {
 inline std::optional<float> parseSpeed (juce::String text)
 {
@@ -43,4 +43,4 @@ inline std::optional<float> parseSpeed (juce::String text)
     if (! std::isfinite (*value) || *value <= 0.0) return std::nullopt;
     return (float) juce::jlimit (0.25, 4.0, *value);
 }
-} // namespace vspd
+} // namespace leday

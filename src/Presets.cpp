@@ -1,6 +1,6 @@
 #include "Presets.h"
 
-#if VSPD_HAS_PRESETS
+#if LEDAY_HAS_PRESETS
  #include <BinaryData.h>
 #endif
 
@@ -12,11 +12,11 @@ PresetManager::PresetManager (juce::AudioProcessorValueTreeState& state)
 
 juce::File PresetManager::presetDir()
 {
-    if (auto env = juce::SystemStats::getEnvironmentVariable ("VSPD_PRESET_DIR", {}); env.isNotEmpty())
+    if (auto env = juce::SystemStats::getEnvironmentVariable ("LEDAY_PRESET_DIR", {}); env.isNotEmpty())
         return juce::File (env);
 
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-             .getChildFile ("VarispeedDelay")
+             .getChildFile ("LedayTape")
              .getChildFile ("Presets");
 }
 
@@ -33,7 +33,7 @@ void PresetManager::rescan()
     embedded.clearQuick();
     userFiles.clearQuick();
 
-#if VSPD_HAS_PRESETS
+#if LEDAY_HAS_PRESETS
     for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
     {
         const auto* originalName = BinaryData::getNamedResourceOriginalFilename (BinaryData::namedResourceList[i]);

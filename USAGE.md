@@ -1,4 +1,4 @@
-# Using Varispeed Delay
+# Using Leday Tape
 
 Set Delay Time, choose a Speed, then raise Wet to hear the repeats.
 At 1x, pitch stays unchanged. At 2x, playback is an octave higher and half as long.
@@ -158,8 +158,8 @@ default. The TAPE spacing switch controls repeat starts and is independent of BE
 
 Release plugins expose factory programs through the host. The standalone and all
 Debug builds show a preset menu and Save button. A release plugin can show them
-when built with `-DVSPD_PRESET_AUTHORING=ON`.
+when built with `-DLEDAY_PRESET_AUTHORING=ON`.
 
-Save writes to `VSPD_PRESET_DIR` when set, otherwise to
-`~/Documents/VarispeedDelay/Presets`. Loading a preset resets all parameters to
+Save writes to `LEDAY_PRESET_DIR` when set, otherwise to
+`~/Documents/LedayTape/Presets`. Loading a preset resets all parameters to
 their defaults before applying its values.

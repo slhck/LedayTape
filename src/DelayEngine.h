@@ -6,7 +6,7 @@
 
 #include "Voice.h"
 
-namespace vspd
+namespace leday
 {
 
 inline constexpr int    kNumGenBuffers   = 6;
@@ -300,4 +300,4 @@ private:
     std::atomic<float>  uiVoiceEnv[kMaxUiTaps] {};
 };
 
-} // namespace vspd
+} // namespace leday

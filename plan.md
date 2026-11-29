@@ -1,6 +1,6 @@
 # Engine reference
 
-Varispeed Delay has two processing paths. Grid and Tape use a generation ring
+Leday Tape has two processing paths. Grid and Tape use a generation ring
 with recycling voices. Chain reads independent sequences from an input-history ring.
 `DelayEngine` has no AudioProcessor dependency. `PluginProcessor` supplies parameters
 and transport state once per block.

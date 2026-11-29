@@ -31,11 +31,11 @@ inline constexpr const char* saturation = "saturation";
 inline const juce::String eqBand (int i) { return "eq_b" + juce::String (i + 1); }
 }
 
-class VarispeedDelayProcessor : public juce::AudioProcessor
+class LedayTapeProcessor : public juce::AudioProcessor
 {
 public:
-    VarispeedDelayProcessor();
-    ~VarispeedDelayProcessor() override = default;
+    LedayTapeProcessor();
+    ~LedayTapeProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -60,7 +60,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
-    vspd::DelayEngine& getEngine() { return engine; }
+    leday::DelayEngine& getEngine() { return engine; }
     PresetManager& getPresets() { return presets; }
 
     void setFallbackBpm (double bpm) { fallbackBpm.store (bpm); }
@@ -73,7 +73,7 @@ private:
     void pushSettings();
 
     juce::AudioProcessorValueTreeState apvts;
-    vspd::DelayEngine engine;
+    leday::DelayEngine engine;
     PresetManager presets;
 
     std::atomic<float>* pTimeMs = nullptr;
@@ -88,7 +88,7 @@ private:
     std::atomic<float>* pSpacing = nullptr;
     std::atomic<float>* pDirection = nullptr;
     std::atomic<float>* pEqOn = nullptr;
-    std::atomic<float>* pEqBand[vspd::kNumEqBands] {};
+    std::atomic<float>* pEqBand[leday::kNumEqBands] {};
     std::atomic<float>* pDry = nullptr;
     std::atomic<float>* pWet = nullptr;
 
@@ -103,5 +103,5 @@ private:
     std::atomic<double> fallbackBpm { 120.0 };
     int currentProgram = 0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VarispeedDelayProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LedayTapeProcessor)
 };

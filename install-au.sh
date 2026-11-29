@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-SRC="$(cd "$(dirname "$0")" && pwd)/build/VarispeedDelay_artefacts/Release/AU/VarispeedDelay.component"
+SRC="$(cd "$(dirname "$0")" && pwd)/build/LedayTape_artefacts/Release/AU/LedayTape.component"
 DST="$HOME/Library/Audio/Plug-Ins/Components"
 SUDO=""
 
@@ -22,11 +22,11 @@ read -r TYPE SUBTYPE MANU <<< "$(/usr/bin/plutil -extract AudioComponents.0 json
 codesign --force --deep --sign - "$SRC"
 
 $SUDO mkdir -p "$DST"
-$SUDO rm -rf "$DST/VarispeedDelay.component"
+$SUDO rm -rf "$DST/LedayTape.component"
 $SUDO cp -R "$SRC" "$DST/"
-$SUDO xattr -dr com.apple.quarantine "$DST/VarispeedDelay.component" 2>/dev/null || true
+$SUDO xattr -dr com.apple.quarantine "$DST/LedayTape.component" 2>/dev/null || true
 
-echo "Installed to $DST/VarispeedDelay.component"
+echo "Installed to $DST/LedayTape.component"
 
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 sleep 2

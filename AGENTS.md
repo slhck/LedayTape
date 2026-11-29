@@ -9,20 +9,20 @@ ctest --test-dir build -C Release --output-on-failure
 ```
 
 Reconfigure after changing CMakeLists.txt or adding presets. Outputs are in
-`build/VarispeedDelay_artefacts/Release/{Standalone,AU,VST3}/`.
-Run the standalone with `open build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app`.
+`build/LedayTape_artefacts/Release/{Standalone,AU,VST3}/`.
+Run the standalone with `open build/LedayTape_artefacts/Release/Standalone/LedayTape.app`.
 `./install-au.sh` installs the AU for the current user and runs auval; `--system` needs sudo.
 
 ## Screenshots
 
-`VarispeedDelayShot` renders the plugin editor offscreen without opening a window.
+`LedayTapeShot` renders the plugin editor offscreen without opening a window.
 It works across macOS Spaces and does not take focus.
 
 ```bash
-cmake --build build --config Release --target VarispeedDelayShot
-build/VarispeedDelayShot --list
-build/VarispeedDelayShot --out docs/screenshot.png --scale 2
-build/VarispeedDelayShot --out rev.png --scale 1 --param speed=0.5 --param direction=1
+cmake --build build --config Release --target LedayTapeShot
+build/LedayTapeShot --list
+build/LedayTapeShot --out docs/screenshot.png --scale 2
+build/LedayTapeShot --out rev.png --scale 1 --param speed=0.5 --param direction=1
 ```
 
 - `--scale 1` renders 800x640; `--scale 2` renders 1600x1280.
@@ -128,16 +128,16 @@ Read [STYLE.md](STYLE.md) before changing drawing code.
 ## Preset authoring
 
 The preset row appears in every Debug build and the Release standalone.
-Release plugins use the host menu unless `-DVSPD_PRESET_AUTHORING=ON` is set.
+Release plugins use the host menu unless `-DLEDAY_PRESET_AUTHORING=ON` is set.
 
 ```bash
-VSPD_PRESET_DIR="$PWD/presets" \
-  build/VarispeedDelay_artefacts/Release/Standalone/VarispeedDelay.app/Contents/MacOS/VarispeedDelay
+LEDAY_PRESET_DIR="$PWD/presets" \
+  build/LedayTape_artefacts/Release/Standalone/LedayTape.app/Contents/MacOS/LedayTape
 ```
 
 Run the binary directly to pass environment variables. Finder-launched DAWs use
-`~/Documents/VarispeedDelay/Presets` unless launched from a shell with
-`VSPD_PRESET_DIR`. The Save dialog shows the destination. Copy authored XML files
+`~/Documents/LedayTape/Presets` unless launched from a shell with
+`LEDAY_PRESET_DIR`. The Save dialog shows the destination. Copy authored XML files
 into `presets/` and reconfigure to embed them.
 
 For DAW authoring, build Debug and load its VST3:

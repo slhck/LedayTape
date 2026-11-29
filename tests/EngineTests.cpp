@@ -8,7 +8,7 @@
 #include <new>
 #include <vector>
 
-using namespace vspd;
+using namespace leday;
 
 // Replacing global new/delete lets the tests prove the audio path never allocates.
 std::atomic<int>  gAllocs { 0 };
@@ -1854,7 +1854,7 @@ void testTapeDelayPitchShift()
 
 int main()
 {
-    std::printf ("VarispeedDelay engine tests\n");
+    std::printf ("LedayTape engine tests\n");
 
     test ("band-limited playback", testAliasRejection);
     test ("tape controls", testTapeControls);

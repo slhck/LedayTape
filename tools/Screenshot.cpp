@@ -48,7 +48,7 @@ void pumpMessages (int ms)
    #endif
 }
 
-void listState (VarispeedDelayProcessor& proc)
+void listState (LedayTapeProcessor& proc)
 {
     auto& presets = proc.getPresets();
     for (int i = 0; i < presets.numPresets(); ++i)
@@ -64,7 +64,7 @@ void listState (VarispeedDelayProcessor& proc)
 }
 
 // Readouts fed by the engine (the period line) only settle once blocks have run.
-void runSilence (VarispeedDelayProcessor& proc, double sampleRate, int blockSize, int ms)
+void runSilence (LedayTapeProcessor& proc, double sampleRate, int blockSize, int ms)
 {
     juce::AudioBuffer<float> buffer (2, blockSize);
     juce::MidiBuffer midi;
@@ -76,7 +76,7 @@ void runSilence (VarispeedDelayProcessor& proc, double sampleRate, int blockSize
     }
 }
 
-int applyPreset (VarispeedDelayProcessor& proc, const juce::String& wanted)
+int applyPreset (LedayTapeProcessor& proc, const juce::String& wanted)
 {
     auto& presets = proc.getPresets();
     for (int i = 0; i < presets.numPresets(); ++i)
@@ -96,7 +96,7 @@ int main (int argc, char** argv)
     constexpr double sampleRate = 48000.0;
     constexpr int    blockSize = 512;
 
-    VarispeedDelayProcessor proc;
+    LedayTapeProcessor proc;
     proc.prepareToPlay (sampleRate, blockSize);
 
     if (o.list) { listState (proc); return 0; }
