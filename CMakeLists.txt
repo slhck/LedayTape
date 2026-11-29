@@ -4,14 +4,14 @@ project(VarispeedDelay VERSION 0.4.0)
 add_subdirectory(libs/JUCE)
 
 juce_add_plugin(VarispeedDelay
-    COMPANY_NAME "Valentine Silvansky"
-    BUNDLE_ID "com.silvansky.VarispeedDelay"
+    COMPANY_NAME "Werner Robitza"
+    BUNDLE_ID "info.slhck.VarispeedDelay"
     PLUGIN_MANUFACTURER_CODE VSil
     PLUGIN_CODE Vspd
     FORMATS VST3 AU Standalone
     PRODUCT_NAME "VarispeedDelay"
-    COMPANY_WEBSITE "https://github.com/silvansky"
-    COMPANY_EMAIL "v.silvansky@gmail.com"
+    COMPANY_WEBSITE "https://github.com/slhck"
+    COMPANY_EMAIL "werner.robitza@gmail.com"
     DESCRIPTION "Delay that replays each repetition at a different tape speed"
     NEEDS_MIDI_INPUT FALSE
     IS_SYNTH FALSE
