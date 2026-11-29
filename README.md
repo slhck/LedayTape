@@ -7,7 +7,7 @@ Pitch and duration change together. Slow repeats overlap; fast repeats get short
 
 ![Varispeed Delay interface](docs/screenshot.png)
 
-Fork of [Valentine Silvansky's VarispeedDelay](https://github.com/silvansky/VarispeedDelay).
+Fork of [Valentine Silvansky's VarispeedDelay](https://github.com/silvansky/VarispeedDelay), but with a better tape delay engine that just sounds — at least in my opinion — way more realistic. It's based on "Efficient emulation of tape-like delay modulation behavior" by Vadim Zavalishin and Julian Parker.
 
 Features:
 
