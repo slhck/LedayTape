@@ -21,11 +21,11 @@ It works across macOS Spaces and does not take focus.
 ```bash
 cmake --build build --config Release --target LedayTapeShot
 build/LedayTapeShot --list
-build/LedayTapeShot --out docs/screenshot.png --scale 2
+build/LedayTapeShot --out /tmp/leday-tape.png --scale 2
 build/LedayTapeShot --out rev.png --scale 1 --param speed=0.5 --param direction=1
 ```
 
-- `--scale 1` renders 800x640; `--scale 2` renders 1600x1280.
+- `--scale 1` renders 800x824 and `--scale 2` renders 1600x1648.
 - `--out` is relative to the working directory.
 - Repeated `--param id=value` options use plain values; choices use indices.
 - `--preset "name"` applies a preset through APVTS before rendering.
@@ -46,7 +46,7 @@ See [plan.md](plan.md) for engine design and [USAGE.md](USAGE.md) for user behav
 - `Presets`: embedded/user presets, reset-then-overlay loading.
 - `LookAndFeel`: materials, palette, controls and fonts.
 - `PluginProcessor`: APVTS, playhead and host programs.
-- `PluginEditor`: fixed 800x640 content, scaling and hover help.
+- `PluginEditor`: fixed 800x824 content, scaling and hover help.
 - `tests/EngineTests.cpp`: engine tests without AudioProcessor.
 - `tests/PresetTests.cpp`: preset and parameter round trips.
 
@@ -105,7 +105,7 @@ Engine invariants worth knowing before changing it:
 
 Read [STYLE.md](STYLE.md) before changing drawing code.
 
-- Layout uses fixed 800x640 coordinates and one editor AffineTransform.
+- Layout uses fixed 800x824 coordinates and one editor AffineTransform.
 - Use `uiFont`/`monoFont` with `withPointHeight`.
 - Publish knob state through `"split"` and `"alert"`; the look and feel selects colors.
 - Paint from the 30 Hz snapshot. Repaint only when it changes.

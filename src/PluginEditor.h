@@ -2,6 +2,7 @@
 
 #include "PluginProcessor.h"
 #include "LookAndFeel.h"
+#include "TapeTransport.h"
 
 /** Segmented switch bound to any ranged parameter (choice or bool). */
 class ChoiceSwitch : public juce::Component
@@ -83,7 +84,7 @@ private:
     bool mono = false;
 };
 
-/** Everything at the design's 800x640 size; the editor scales this as a whole. */
+/** The editor scales the whole design as a unit. */
 class EditorContent : public juce::Component,
                       private juce::Timer
 {
@@ -122,6 +123,7 @@ private:
     static void setHelp (juce::Component& c, const juce::String& text);
 
     LedayTapeProcessor& proc;
+    TapeTransport transport;
 
     std::unique_ptr<ParamSlider> timeKnob, speedKnob, feedbackKnob, clipKnob, drySlider, wetSlider;
     std::unique_ptr<ValueField>  timeField, speedField, feedbackField, clipField, dryField, wetField;

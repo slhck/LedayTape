@@ -69,6 +69,7 @@ public:
         float    lowCutHz = 0.0f, highCutHz = 0.0f;
         float    wow = 0.0f, flutter = 0.0f;
         double   motorMs = kSpeedGlideMs, spliceMs = kXfadeMaxMs;
+        float    pullMs   = 0.0f;
         float    feedback = 0.5f;
         FbType   fbType   = FbType::Raw;
         bool     clip     = true;
@@ -96,6 +97,17 @@ public:
     };
 
     struct VoiceInfo { float elapsed = 0.0f, duration = 0.0f, env = 0.0f; };
+    struct TapeMotion
+    {
+        float phase = 0.0f;
+        float pull = 0.0f;
+        bool canPull = false;
+        bool operator== (const TapeMotion& other) const noexcept
+        {
+            return juce::exactlyEqual (phase, other.phase) && juce::exactlyEqual (pull, other.pull)
+                && canPull == other.canPull;
+        }
+    };
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset();
@@ -104,7 +116,7 @@ public:
     void setTransport (const Transport& t) noexcept { transport = t; }
     void setFallbackBpm (double b) noexcept { fallbackBpm = b; }
 
-    void process (juce::AudioBuffer<float>& buffer);
+    void process (juce::AudioBuffer<float>& buffer, bool resetRequested = false);
 
     double getTailSeconds()  const noexcept { return tailSeconds.load (std::memory_order_relaxed); }
     /** The period the engine is actually running: in TAPE the previous repetition's
@@ -117,6 +129,8 @@ public:
     int    getActiveVoices() const noexcept { return uiVoices.load (std::memory_order_relaxed); }
     bool   isClipping()      const noexcept { return uiClipping.load (std::memory_order_relaxed); }
     int    getVoiceSnapshot (VoiceInfo* dest, int maxCount) const;
+    TapeMotion getTapeMotion() const noexcept;
+    unsigned getResetCount() const noexcept { return resetCount.load (std::memory_order_relaxed); }
 
     /** Shortest period the engine will run — the host's buffer size. */
     int    getMinPeriodSamples() const noexcept { return minPeriod; }
@@ -205,6 +219,8 @@ private:
     void updateTape();
     void resetGenOnly (double initialTimeSamples) noexcept;
     bool wantTapeLine() const noexcept;
+    double tapePullTarget() const noexcept;
+    void publishTapeMotion (int numSamples, double initialTravel) noexcept;
     void processTapeOnly (juce::AudioBuffer<float>& buffer, int nch, int ns);
 
     Settings  settings;
@@ -220,6 +236,7 @@ private:
     float lowPole = 1.0f, highPole = 0.0f, saturationMix = 0.0f;
     double wowPhase = 0.0, wowPhase2 = 0.0, flutterPhase = 0.0, flutterPhase2 = 0.0;
     double motorSetting = kSpeedGlideMs;
+    double lastModRatio = 1.0, transportPhase = 0.0;
     double spliceMaxSamples = 1.0;
 
     bool   tapeActive = false;
@@ -295,6 +312,8 @@ private:
     std::atomic<double> uiBpm { 120.0 };
     std::atomic<int>    uiVoices { 0 };
     std::atomic<bool>   uiClipping { false };
+    std::atomic<uint64_t> uiTapeMotion { 0 };
+    std::atomic<unsigned> resetCount { 0 };
     std::atomic<float>  uiVoiceElapsed[kMaxUiTaps] {};
     std::atomic<float>  uiVoiceDuration[kMaxUiTaps] {};
     std::atomic<float>  uiVoiceEnv[kMaxUiTaps] {};

@@ -29,11 +29,12 @@ namespace
 struct FakePlayHead : juce::AudioPlayHead
 {
     double ppq = 0.0;
+    double bpm = 128.0;
     juce::Optional<PositionInfo> getPosition() const override
     {
         PositionInfo info;
         info.setIsPlaying (true);
-        info.setBpm (128.0);
+        info.setBpm (bpm);
         info.setPpqPosition (ppq);
         info.setTimeSignature (juce::AudioPlayHead::TimeSignature { 4, 4 });
         return info;
@@ -94,7 +95,8 @@ void testEmbeddedPresetsAreCurrent()
 {
     LedayTapeProcessor p;
     auto& pm = p.getPresets();
-    const auto ids = registeredIds (p);
+    auto ids = registeredIds (p);
+    ids.removeString (pid::pull);
 
     std::printf ("     %d embedded preset(s)\n", pm.numEmbedded());
 
@@ -103,7 +105,7 @@ void testEmbeddedPresetsAreCurrent()
         const auto name = pm.getName (i);
         check (name.isNotEmpty(), "preset " + juce::String (i) + " has a name");
         check (pm.apply (i), name + " applies");
-        check (treeIds (pm.capture()) == ids, name + " parameter IDs match the registered set");
+        check (treeIds (pm.capture()) == ids, name + " parameter IDs match the stored set");
     }
 }
 
@@ -243,7 +245,7 @@ void testStateRoundTrip()
     };
 
     for (auto* param : p.getParameters())
-        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param); rp != nullptr && rp->paramID != pid::pull)
             if (auto* other = q.getAPVTS().getParameter (rp->paramID))
                 check (std::abs (denorm (rp) - denorm (other))
                          <= 1.0e-5f * juce::jmax (1.0f, std::abs (denorm (rp))),
@@ -328,7 +330,7 @@ void testLegacyTapeDefaults()
     LedayTapeProcessor p;
     auto legacy = p.getAPVTS().copyState();
     const char* ids[] { pid::lowCut, pid::highCut, pid::wow, pid::flutter,
-                       pid::motor, pid::splice, pid::saturation };
+                       pid::motor, pid::splice, pid::saturation, pid::pull };
     for (auto* id : ids)
     {
         legacy.removeChild (legacy.getChildWithProperty ("id", id), nullptr);
@@ -343,6 +345,123 @@ void testLegacyTapeDefaults()
         check (std::abs (parameter->getValue() - parameter->getDefaultValue()) < 1.0e-6f,
                juce::String (id) + " defaults when loading a legacy session");
     }
+}
+
+void testPullAutomation()
+{
+    const auto render = [] (bool offline)
+    {
+        LedayTapeProcessor p;
+        FakePlayHead playHead;
+        p.setPlayHead (&playHead);
+        p.setNonRealtime (offline);
+        auto& state = p.getAPVTS();
+        auto& pull = *state.getParameter (pid::pull);
+        auto& division = *state.getParameter (pid::timeDiv);
+        state.getParameter (pid::timeSync)->setValueNotifyingHost (1.0f);
+        state.getParameter (pid::spacing)->setValueNotifyingHost (0.5f);
+        p.prepareToPlay (48000.0, 512);
+
+        juce::AudioBuffer<float> buffer (2, 512);
+        juce::MidiBuffer midi;
+        std::vector<float> output;
+        output.reserve (512 * 160);
+        for (int b = 0; b < 160; ++b)
+        {
+            if (b == 64) pull.setValueNotifyingHost (0.8f);
+            if (b == 74)
+            {
+                playHead.bpm = 150.0;
+                division.setValueNotifyingHost (division.convertTo0to1 (5.0f));
+            }
+            if (b == 110) pull.setValueNotifyingHost (0.0f);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < 512; ++i)
+                    buffer.setSample (ch, i, 0.2f * std::sin (0.039f * (float) (b * 512 + i)));
+
+            p.processBlock (buffer, midi);
+            playHead.ppq += 512.0 * playHead.bpm / (60.0 * 48000.0);
+            output.insert (output.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + 512);
+            if (b == 105)
+            {
+                check (p.getEngine().getTapeMotion().pull > 0.79f, "headless automation applies the pull");
+                check (std::abs (p.getEngine().getEffectiveTimeMs() - 296.0) < 0.1,
+                       "pull follows the new tempo and note division");
+            }
+        }
+        check (std::abs (p.getEngine().getEffectiveTimeMs() - 200.0) < 0.01,
+               "release returns to the automated sync baseline");
+        return output;
+    };
+
+    check (render (false) == render (true), "realtime and offline automation render identically");
+}
+
+void testMomentaryPullState()
+{
+    LedayTapeProcessor p;
+    auto& pull = *p.getAPVTS().getParameter (pid::pull);
+    pull.setValueNotifyingHost (0.75f);
+    auto treeWithPull = p.getAPVTS().copyState();
+    check (! p.getPresets().capture().getChildWithProperty ("id", pid::pull).isValid(),
+           "presets omit the momentary adjustment");
+    check (p.getPresets().applyTree (treeWithPull) && std::abs (pull.getValue()) < 1.0e-6f,
+           "applying a preset clears even a supplied pull value");
+
+    juce::MemoryBlock state;
+    juce::AudioProcessor::copyXmlToBinary (*treeWithPull.createXml(), state);
+    pull.setValueNotifyingHost (0.5f);
+    p.setStateInformation (state.getData(), (int) state.getSize());
+    check (std::abs (pull.getValue()) < 1.0e-6f, "restoring state clears even a supplied pull value");
+}
+
+void testPullMouseGesture()
+{
+    struct GestureListener : juce::AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override {}
+        void parameterGestureChanged (int, bool starting) override { starting ? ++starts : ++ends; }
+        int starts = 0, ends = 0;
+    };
+
+    LedayTapeProcessor p;
+    p.prepareToPlay (48000.0, 512);
+    auto& pull = *p.getAPVTS().getParameter (pid::pull);
+    GestureListener listener;
+    pull.addListener (&listener);
+    {
+        TapeTransport transport (p);
+        transport.setSize (768, 173);
+        const auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto now = juce::Time::getCurrentTime();
+        const juce::Point<float> start { 384.0f, 121.0f };
+        const auto eventAt = [&] (float distance, juce::ModifierKeys modifiers)
+        {
+            return juce::MouseEvent (source, start.translated (0.0f, distance), modifiers,
+                                    0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                    &transport, &transport, now, start, now, 1, distance > 0.0f);
+        };
+        const juce::ModifierKeys down (juce::ModifierKeys::leftButtonModifier);
+        transport.mouseDown (eventAt (0.0f, down));
+        transport.mouseDrag (eventAt (21.0f, down));
+        check (std::abs (pull.getValue() - 0.5f) < 1.0e-6f, "drag sets the Pull parameter");
+        transport.mouseUp (eventAt (21.0f, {}));
+        check (std::abs (pull.getValue()) < 1.0e-6f && listener.starts == 1 && listener.ends == 1,
+               "release clears Pull and ends the host gesture");
+
+        transport.mouseDown (eventAt (0.0f, down));
+        transport.mouseDrag (eventAt (42.0f, down));
+        p.setCurrentProgram (0);
+        transport.mouseDrag (eventAt (50.0f, down));
+        check (std::abs (pull.getValue()) < 1.0e-6f && listener.ends == 2,
+               "preset changes cancel a held drag");
+
+        transport.mouseDown (eventAt (0.0f, down));
+        transport.mouseDrag (eventAt (35.0f, down));
+    }
+    check (std::abs (pull.getValue()) < 1.0e-6f && listener.starts == 3 && listener.ends == 3,
+           "closing an editor mid-drag clears Pull and ends the gesture");
+    pull.removeListener (&listener);
 }
 
 void testSpeedEntry()
@@ -382,6 +501,9 @@ int main()
 
     test ("factory programs", testFactoryPrograms);
     test ("legacy tape defaults", testLegacyTapeDefaults);
+    test ("headless Pull automation in realtime and offline", testPullAutomation);
+    test ("momentary Pull state", testMomentaryPullState);
+    test ("mouse Pull gestures and cancellation", testPullMouseGesture);
     test ("speed entry", testSpeedEntry);
     test ("embedded presets parse and match the registered parameter set", testEmbeddedPresetsAreCurrent);
     test ("apply -> capture round trip", testRoundTrip);

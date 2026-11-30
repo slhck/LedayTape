@@ -12,7 +12,8 @@ using namespace leday;
 
 namespace
 {
-constexpr int kDesignW = 800, kDesignH = 640;
+constexpr int kTransportHeight = 184;
+constexpr int kDesignW = 800, kDesignH = 640 + kTransportHeight;
 constexpr float kSwitchGap = 3.0f;
 
 const char* const kDefaultHint = "shift-drag fine  .  double-click reset  .  type values";
@@ -254,6 +255,7 @@ void ValueField::setMono (bool m) { mono = m; repaint(); }
 
 void ValueField::setActive (bool active)
 {
+    if (isEditable() == active) return;
     setEnabled (active);
     setEditable (active, active, false);
     repaint();
@@ -305,8 +307,12 @@ void EditorContent::setHelp (juce::Component& c, const juce::String& text)
 }
 
 EditorContent::EditorContent (LedayTapeProcessor& p)
-    : proc (p)
+    : proc (p), transport (p)
 {
+    // Keep the controls cached when only the transport panel needs repainting.
+    setOpaque (true);
+    setBufferedToImage (true);
+    addAndMakeVisible (transport);
     buildControls();
 
     // Debug builds get the authoring row in every format, so presets can be dialled in
@@ -751,6 +757,11 @@ void EditorContent::resized()
     zoomBox.setBounds (690, 616, 58, 18);
     helpMark.setBounds (752, 616, 16, 18);
     contextHelpLabel.setBounds (20, 616, 660, 18);
+
+    for (auto* child : getChildren())
+        if (child != &presetBox && child != &saveButton && child != &transport)
+            child->setTopLeftPosition (child->getX(), child->getY() + kTransportHeight);
+    transport.setBounds (16, 44, 768, 173);
 }
 
 // the status line carries one message at a time: the standing hint, the hovered control's
@@ -772,6 +783,10 @@ void EditorContent::paint (juce::Graphics& g)
     drawTracked (g, uiFont (10.0f, true), "LEDAY TAPE", 24.0f, 25.0f, 2.8f);
 
     g.setColour (juce::Colour (col::divider).withAlpha (0.6f));
+    g.drawHorizontalLine (38, 0.0f, (float) kDesignW);
+    if (! g.clipRegionIntersects ({ 0, kTransportHeight + 38, kDesignW, kDesignH - kTransportHeight - 38 }))
+        return;
+    g.setOrigin (0, kTransportHeight);
     g.drawHorizontalLine (38, 0.0f, (float) kDesignW);
     g.drawHorizontalLine (262, 0.0f, (float) kDesignW);
     g.drawHorizontalLine (468, 0.0f, (float) kDesignW);
@@ -840,7 +855,7 @@ void EditorContent::drawDivisionRing (juce::Graphics& g) const
     auto* p = proc.getAPVTS().getParameter (pid::timeMs);
     if (p == nullptr) return;
 
-    const auto bounds = timeKnob->getBounds();
+    const auto bounds = timeKnob->getBounds().translated (0, -kTransportHeight);
     const auto centre = bounds.toFloat().getCentre();
     const float r = knobArcRadius (bounds);
     const auto& range = p->getNormalisableRange();
@@ -908,6 +923,7 @@ void EditorContent::setZoomDisplay (float scale)
 void EditorContent::timerCallback()
 {
     updateFooter();
+    if (transport.isMouseOverOrDragging()) setStatus (transport.getProperties()["help"].toString());
     updateReadouts();
     updateDynamicHelp();
     updateSpeedPresets();

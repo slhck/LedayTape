@@ -215,6 +215,8 @@ struct TapeClipState
     }
 };
 
+inline constexpr float kMaxTapePullMs = 120.0f;
+
 /** Speed-type tape delay solving V(t) - V(t - T(t)) = L = 1 (Zavalishin & Parker, DAFx-18).
     Stores tape coordinates as 2.61 fixed point in uint64_t (mod 8) alongside a power-of-2
     audio ringbuffer and streaming octave pyramid for antialiased speedups. */
@@ -232,6 +234,8 @@ public:
     {
         sr = sampleRate;
         maxDelay = juce::jmax (2, maxDelaySamples);
+        pullAttack = -std::expm1 (-1.0 / (0.008 * sr));
+        pullRelease = -std::expm1 (-1.0 / (0.018 * sr));
         int cap = 128;
         const int needed = maxDelay + kInitPad + 64;
         while (cap < needed) cap <<= 1;
@@ -269,6 +273,8 @@ public:
         lastDelaySamples = t;
         lastPitchRatio = 1.0;
         lastReadPos = (double) kFirstReal;
+        pullGoal = pullOffset = 0.0;
+        travel = 0.0;
 
         for (auto& f : tone) f = TapeFilterState{};
         for (auto& s : saturation) s = TapeClipState{};
@@ -277,7 +283,8 @@ public:
     void stepRead (const PlaybackResampler& resampler,
                    double targetDelaySamples, double motorMs,
                    double modRatio, double speedScale,
-                   int nch, float* wetOut, double& outK) noexcept
+                   int nch, float* wetOut, double& outK,
+                   double targetPullSamples = 0.0) noexcept
     {
         const double tTarget = juce::jlimit (2.0, (double) maxDelay, targetDelaySamples);
         const double vTarget = 1.0 / tTarget;
@@ -308,6 +315,7 @@ public:
         vMotor = motorSm.getNextValue();
 
         const double vNow = juce::jlimit (vMin, vMax, vMotor * modRatio * speedScale);
+        travel += vNow;
         const uint64_t vFixed = std::max<uint64_t> (1, (uint64_t) std::llround (vNow * (double) kFixedOne));
 
         xw += vFixed;
@@ -322,6 +330,8 @@ public:
             const double xwNorm = (double) xw / (double) kFixedOne;
             lastDelaySamples = (double) (nw - kFirstReal) + std::max (0.0, 1.0 - xwNorm) / std::max (vInit, 1.0e-12);
             lastPitchRatio = vNow / std::max (vInit, 1.0e-12);
+            lastPitchRatio = applyPull (targetPullSamples, lastDelaySamples, lastPitchRatio);
+            lastDelaySamples += pullOffset;
             lastReadPos = (double) kFirstReal;
             outK = lastPitchRatio;
             for (int ch = 0; ch < nch; ++ch) wetOut[ch] = 0.0f;
@@ -367,18 +377,21 @@ public:
         const double nu = seg > 0 ? juce::jlimit (0.0, 1.0, (double) rem / (double) seg) : 0.0;
         const double segSpeed = seg > 0 ? (double) seg / (double) kFixedOne : vNow;
 
-        const double pos = (double) nr + nu;
-        const double K = vNow / std::max (segSpeed, 1.0e-12);
+        const double baselinePos = (double) nr + nu;
+        const double K = applyPull (targetPullSamples, (double) nw - baselinePos,
+                                    vNow / std::max (segSpeed, 1.0e-12));
+        const double pos = baselinePos - pullOffset;
 
         lastDelaySamples = (double) nw - pos;
         lastPitchRatio = K;
         lastReadPos = pos;
         outK = K;
 
-        const double readRate = (nw - nr < 64) ? std::min (K, 1.999) : K;
+        const auto readIndex = pullOffset == 0.0 ? nr : (juce::int64) std::floor (pos);
+        const double readRate = (nw - readIndex < 64) ? std::min (K, 1.999) : K;
         const juce::int64 readFirst = std::max<juce::int64> (0, nw - (juce::int64) capacity + 1);
         for (int ch = 0; ch < nch; ++ch)
-            wetOut[ch] = resampler.read (buf, pyramid, pos, readRate, ch, readFirst, nw);
+            wetOut[ch] = pos < 0.0 ? 0.0f : resampler.read (buf, pyramid, pos, readRate, ch, readFirst, nw);
     }
 
     void stepWrite (int nch, const float* sampleIn) noexcept
@@ -393,9 +406,32 @@ public:
     double getDelaySamples() const noexcept { return lastDelaySamples; }
     double getPitchRatio()   const noexcept { return lastPitchRatio; }
     double getReadPosition() const noexcept { return lastReadPos; }
+    double getPullSamples()  const noexcept { return pullOffset; }
+    double getTravel()       const noexcept { return travel; }
     bool   isFilled()        const noexcept { return filled; }
 
 private:
+    double applyPull (double target, double baselineDelay, double pitch) noexcept
+    {
+        if (target == 0.0 && pullGoal == 0.0 && pullOffset == 0.0) return pitch;
+
+        const double room = std::max (0.0, maxDelay - baselineDelay);
+        target = std::min (target, room);
+        const double coefficient = target > pullGoal ? pullAttack : pullRelease;
+        pullGoal += coefficient * (target - pullGoal);
+
+        // Move the audible head while the motor and its reference head track the baseline.
+        // Limit the head's advance and retreat so a sharp gesture cannot reverse playback.
+        const double step = coefficient * (pullGoal - pullOffset);
+        const double previous = pullOffset;
+        pullOffset = juce::jlimit (0.0, room,
+            pullOffset + juce::jlimit (std::min (0.0, pitch - 4.0), std::max (0.0, pitch - 0.25), step));
+        if (target == 0.0 && pullOffset < 1.0e-5 && pullGoal < 1.0e-5)
+            pullOffset = pullGoal = 0.0;
+
+        return pitch - (pullOffset - previous);
+    }
+
     static int64_t diffCoord (uint64_t a, uint64_t b) noexcept
     {
         return static_cast<int64_t> (a - b);
@@ -420,5 +456,8 @@ private:
     double      lastDelaySamples = 24000.0;
     double      lastPitchRatio = 1.0;
     double      lastReadPos = 0.0;
+    double      pullAttack = 0.0, pullRelease = 0.0;
+    double      pullGoal = 0.0, pullOffset = 0.0;
+    double      travel = 0.0;
 };
 } // namespace leday

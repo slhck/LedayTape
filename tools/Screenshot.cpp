@@ -114,10 +114,11 @@ int main (int argc, char** argv)
         p->setValueNotifyingHost (p->convertTo0to1 (o.params[id].getFloatValue()));
     }
 
+    runSilence (proc, sampleRate, blockSize, o.audioMs);
+
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
     if (editor == nullptr) return 4;
 
-    runSilence (proc, sampleRate, blockSize, o.audioMs);
     pumpMessages (o.settleMs);
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, o.scale);

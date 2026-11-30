@@ -7,8 +7,11 @@ The plugin keeps its own control layout, parameter ranges and labels.
 
 ## Layout
 
-`EditorContent` uses fixed 800x640 coordinates. The editor scales it with one
+`EditorContent` uses fixed 800x824 coordinates. The editor scales it with one
 `AffineTransform`. Zoom and corner resizing change the editor size.
+
+The header ends at y=38. The transport panel occupies x=16 to 784 and y=44 to
+217. The controls below it use the original coordinates plus 184 on the y-axis.
 
 Section boundaries:
 
@@ -102,6 +105,7 @@ The time knob uses custom attachments. In sync mode, `snapValue` selects the
 note division while the knob stays on a millisecond scale. Incoming parameter
 updates are ignored during dragging.
 
-Paint from the snapshot refreshed by the 30 Hz timer. Add live readouts to that
-snapshot and repaint only on changes. Every control needs a `"help"` property.
+Paint the controls from the snapshot refreshed by the 30 Hz timer and repaint
+when it changes. The transport uses its own audio snapshot and repaints within
+its panel at up to 60 Hz while visible. Every control needs a `"help"` property.
 Check new drawing with the offscreen screenshot tool at 75%, 100% and 200% sizes.

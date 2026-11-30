@@ -102,12 +102,12 @@ void leday::drawFaceplate (juce::Graphics& g, juce::Rectangle<int> bounds)
     g.setOpacity (1.0f);
     g.setColour (juce::Colour (col::shadow).withAlpha (0.65f));
     g.fillRect (0, 0, bounds.getWidth(), 38);
-    g.fillRect (0, 608, bounds.getWidth(), 32);
+    g.fillRect (0, bounds.getHeight() - 32, bounds.getWidth(), 32);
     g.setColour (juce::Colour (col::panelEdge));
     g.drawRoundedRectangle (b.reduced (1.5f), 4.0f, 1.0f);
     for (const auto centre : { juce::Point<float> { 9.0f, 19.0f },
                                juce::Point<float> { 791.0f, 19.0f },
-                               juce::Point<float> { 9.0f, 624.0f } })
+                               juce::Point<float> { 9.0f, (float) bounds.getHeight() - 16.0f } })
     {
         g.setColour (juce::Colour (col::shadow));
         g.fillEllipse (centre.x - 4.0f, centre.y - 3.0f, 8.0f, 8.0f);

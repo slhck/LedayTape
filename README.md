@@ -5,7 +5,7 @@
 A VST3, AU and standalone delay that changes the playback speed of each repeat.
 Pitch and duration change together. Slow repeats overlap; fast repeats get shorter.
 
-![Leday Tape interface](docs/screenshot.png)
+![Leday Tape interface](docs/leday-tape.jpg)
 
 Features:
 
@@ -14,6 +14,7 @@ Features:
 - Forward, reverse and alternating playback.
 - Raw feedback for cumulative pitch changes; Stable for a fixed pitch on each repeat.
 - Grid, Tape and Chain spacing, plus Regrid and Bend time changes.
+- Animated tape reels and an automatable Tape Pull gesture that bends the repeats.
 - Band-limited playback, seven-band EQ and feedback low/high cut.
 - Optional wow/flutter, adjustable motor glide and splice fades.
 - Oversampled Tape saturation by default, with a Classic option and separate dry/wet levels.

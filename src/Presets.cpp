@@ -4,8 +4,9 @@
  #include <BinaryData.h>
 #endif
 
-PresetManager::PresetManager (juce::AudioProcessorValueTreeState& state)
-    : apvts (state)
+PresetManager::PresetManager (juce::AudioProcessorValueTreeState& state, juce::String id,
+                              std::function<void()> reset)
+    : apvts (state), momentaryId (std::move (id)), onReset (std::move (reset))
 {
     rescan();
 }
@@ -76,6 +77,7 @@ void PresetManager::resetToDefaults()
     for (auto* p : apvts.processor.getParameters())
         if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
             rp->setValueNotifyingHost (rp->getDefaultValue());
+    onReset();
 }
 
 bool PresetManager::applyTree (const juce::ValueTree& tree)
@@ -91,7 +93,10 @@ bool PresetManager::applyTree (const juce::ValueTree& tree)
         const auto child = tree.getChild (i);
         if (! child.hasProperty ("id") || ! child.hasProperty ("value")) continue;
 
-        if (auto* p = apvts.getParameter (child.getProperty ("id").toString()))
+        const auto id = child.getProperty ("id").toString();
+        if (id == momentaryId) continue;
+
+        if (auto* p = apvts.getParameter (id))
         {
             const float v = (float) (double) child.getProperty ("value");
             p->setValueNotifyingHost (p->convertTo0to1 (v));
@@ -115,7 +120,10 @@ bool PresetManager::apply (int index)
 
 juce::ValueTree PresetManager::capture() const
 {
-    return apvts.copyState();
+    auto state = apvts.copyState();
+    if (const auto momentary = state.getChildWithProperty ("id", momentaryId); momentary.isValid())
+        state.removeChild (momentary, nullptr);
+    return state;
 }
 
 bool PresetManager::save (const juce::String& name)

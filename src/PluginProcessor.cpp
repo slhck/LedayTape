@@ -25,7 +25,7 @@ LedayTapeProcessor::LedayTapeProcessor()
         .withInput ("Input", juce::AudioChannelSet::stereo(), true)
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMS", createLayout()),
-      presets (apvts)
+      presets (apvts, pid::pull, [this] { pullResetCount.fetch_add (1, std::memory_order_release); })
 {
     cacheParameterPointers();
     setLatencySamples (0);
@@ -142,6 +142,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout LedayTapeProcessor::createLa
         juce::ParameterID { pid::saturation, 1 }, "Saturation",
         juce::StringArray { "Classic", "Tape" }, 1));
 
+    layout.add (std::make_unique<Float> (
+        juce::ParameterID { pid::pull, 2 }, "Pull",
+        juce::NormalisableRange<float> (0.0f, kMaxTapePullMs), 0.0f,
+        Attr().withStringFromValueFunction ([] (float ms, int) { return msString (ms); })));
+
     return layout;
 }
 
@@ -168,12 +173,14 @@ void LedayTapeProcessor::cacheParameterPointers()
     pMotor = apvts.getRawParameterValue (pid::motor);
     pSplice = apvts.getRawParameterValue (pid::splice);
     pSaturation = apvts.getRawParameterValue (pid::saturation);
+    pPull = apvts.getRawParameterValue (pid::pull);
     for (int i = 0; i < kNumEqBands; ++i)
         pEqBand[i] = apvts.getRawParameterValue (pid::eqBand (i));
 }
 
 void LedayTapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    resetRequested.store (false, std::memory_order_relaxed);
     pushSettings();
     engine.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getTotalNumOutputChannels()));
     setLatencySamples (0);
@@ -201,6 +208,7 @@ void LedayTapeProcessor::pushSettings()
     s.flutter = pFlutter->load();
     s.motorMs = pMotor->load();
     s.spliceMs = pSplice->load();
+    s.pullMs   = pPull->load();
     s.tapeSaturation = pSaturation->load() > 0.5f;
     s.feedback = pFeedback->load();
     s.fbType   = pFbType->load() > 0.5f ? FbType::Stable : FbType::Raw;
@@ -254,7 +262,8 @@ void LedayTapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     }
     engine.setFallbackBpm (fallbackBpm.load());
     engine.setTransport (t);
-    engine.process (buffer);
+    if (buffer.getNumSamples() > 0)
+        engine.process (buffer, resetRequested.exchange (false, std::memory_order_relaxed));
 }
 
 juce::AudioProcessorEditor* LedayTapeProcessor::createEditor()
@@ -284,7 +293,7 @@ const juce::String LedayTapeProcessor::getProgramName (int index)
 
 void LedayTapeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    if (auto xml = presets.capture().createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -294,9 +303,11 @@ void LedayTapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     {
         auto state = juce::ValueTree::fromXml (*xml);
         if (! state.isValid() || ! state.hasType (apvts.state.getType())) return;
-        // Older sessions must not inherit tape settings from the preceding state.
+        // Pull is momentary. Supply defaults for settings absent from old sessions.
+        if (const auto pull = state.getChildWithProperty ("id", pid::pull); pull.isValid())
+            state.removeChild (pull, nullptr);
         for (auto* id : { pid::lowCut, pid::highCut, pid::wow, pid::flutter,
-                          pid::motor, pid::splice, pid::saturation })
+                          pid::motor, pid::splice, pid::saturation, pid::pull })
             if (! state.getChildWithProperty ("id", id).isValid())
             {
                 auto* parameter = apvts.getParameter (id);
@@ -306,6 +317,7 @@ void LedayTapeProcessor::setStateInformation (const void* data, int sizeInBytes)
                 state.addChild (child, -1, nullptr);
             }
         apvts.replaceState (state);
+        pullResetCount.fetch_add (1, std::memory_order_release);
     }
 }
 

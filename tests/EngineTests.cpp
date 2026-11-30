@@ -1850,6 +1850,56 @@ void testTapeDelayPitchShift()
         check (r.allFinite(), "handoff output stays finite");
     }
 }
+
+void testTapePull()
+{
+    Rig r;
+    r.s.timeMode = TimeMode::Bend;
+    r.s.motorMs = 1000.0;
+    r.s.feedback = 0.0f;
+    r.apply();
+    r.engine.prepare (kSr, kBlock, 2);
+
+    const auto phase = r.engine.getTapeMotion().phase;
+    r.runSilence (4800);
+    check (std::abs (r.engine.getTapeMotion().phase - phase) > 0.01f, "reels advance through silence");
+    const auto sine = [] (int i) { return 0.3f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 300.0 * i / kSr); };
+    r.run (14400, sine);
+    checkNear (r.engine.getEffectiveTimeMs(), 100.0, 0.001, "neutral pull keeps the baseline delay");
+    const int start = r.written;
+    r.s.pullMs = kMaxTapePullMs;
+    r.run (kBlock, sine);
+    check (r.engine.getBendFactor() < 0.6, "sharp pull bends the audio independently of Motor Glide");
+    r.run (19200, sine);
+    checkNear (r.engine.getEffectiveTimeMs(), 220.0, 0.01, "held pull lengthens the actual delay");
+    check (r.engine.getTapeMotion().pull > 0.99f, "snapshot shows the applied pull");
+    r.s.pullMs = 0.0f;
+    r.run (kBlock, sine);
+    check (r.engine.getBendFactor() > 1.4, "release bends the audio up");
+    r.run (19200, sine);
+    checkNear (r.engine.getEffectiveTimeMs(), 100.0, 0.01, "damped release restores the baseline");
+
+    for (int b = 0; b < 60; ++b)
+    {
+        r.s.pullMs = b % 3 == 0 ? 0.0f : kMaxTapePullMs;
+        r.run (kBlock, sine);
+        const double ratio = r.engine.getBendFactor();
+        check (ratio >= 0.249 && ratio <= 4.001, "fast repeated pulls keep playback moving forward");
+    }
+    check (r.allFinite() && r.maxStep (start, r.written) < 0.055, "pulls produce smooth, finite audio");
+
+    r.s.direction = Direction::Reverse;
+    r.run (14400, sine);
+    const auto unsupported = r.engine.getTapeMotion();
+    check (! unsupported.canPull && unsupported.pull < 0.001f, "changing modes releases the pull");
+    r.s.direction = Direction::Forward;
+    r.s.timeMs = kMaxDelayMs;
+    r.apply();
+    r.engine.reset();
+    check (r.engine.getTapeMotion().pull < 0.001f, "reset clears the applied pull");
+    r.runSilence (kBlock * 4);
+    checkNear (r.engine.getEffectiveTimeMs(), kMaxDelayMs, 0.01, "pull respects the delay ceiling");
+}
 }
 
 int main()
@@ -1859,6 +1909,7 @@ int main()
     test ("band-limited playback", testAliasRejection);
     test ("tape controls", testTapeControls);
     test ("DAFx-18 tape delay pitch shift, wow/flutter and handoffs", testTapeDelayPitchShift);
+    test ("interactive tape pull offsets, pitch and release", testTapePull);
     test ("unity speed, zero feedback -> clean delay of exactly T", testUnityDelay);
     test ("raw r=2 compresses each generation toward the boundary", testRawSpeedUp);
     test ("stable keeps every repetition at the same speed", testStableConstantDuration);

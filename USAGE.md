@@ -74,6 +74,17 @@ Start with Low Cut at 80 Hz, High Cut at 6000 Hz, Wow at 12 cents, Flutter at
 the clip threshold to drive the feedback harder. These are listening suggestions;
 the tone and modulation controls default to off, and saturation defaults to Tape.
 
+## Tape Pull
+
+Drag the exposed tape between the heads downward to add up to 120 ms of delay
+and bend the repeats down. Move back up or release to bend them up as the delay
+returns to its baseline. Pull works at 1x speed with Forward, Bend, and Grid or
+Tape spacing. The delay ceiling limits how far the tape can move.
+
+Delay Time or the synced note division sets the baseline throughout the gesture.
+Automate **Pull** in the host and return it to 0 ms to release. Presets and saved
+plugin settings open with the tape released.
+
 ## Time changes
 
 - **REGRID** uses the new period immediately. Existing repeats keep their rate

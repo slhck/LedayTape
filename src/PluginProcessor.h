@@ -28,6 +28,7 @@ inline constexpr const char* flutter = "flutter";
 inline constexpr const char* motor = "motor_ms";
 inline constexpr const char* splice = "splice_ms";
 inline constexpr const char* saturation = "saturation";
+inline constexpr const char* pull = "pull";
 inline const juce::String eqBand (int i) { return "eq_b" + juce::String (i + 1); }
 }
 
@@ -39,6 +40,7 @@ public:
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
+    void reset() override { resetRequested.store (true, std::memory_order_relaxed); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -62,6 +64,7 @@ public:
     juce::AudioProcessorValueTreeState& getAPVTS() { return apvts; }
     leday::DelayEngine& getEngine() { return engine; }
     PresetManager& getPresets() { return presets; }
+    unsigned getPullResetCount() const { return pullResetCount.load (std::memory_order_acquire); }
 
     void setFallbackBpm (double bpm) { fallbackBpm.store (bpm); }
     double getFallbackBpm() const { return fallbackBpm.load(); }
@@ -92,14 +95,17 @@ private:
     std::atomic<float>* pDry = nullptr;
     std::atomic<float>* pWet = nullptr;
 
-        std::atomic<float>* pLowCut = nullptr;
+    std::atomic<float>* pLowCut = nullptr;
     std::atomic<float>* pHighCut = nullptr;
     std::atomic<float>* pWow = nullptr;
     std::atomic<float>* pFlutter = nullptr;
     std::atomic<float>* pMotor = nullptr;
     std::atomic<float>* pSplice = nullptr;
     std::atomic<float>* pSaturation = nullptr;
+    std::atomic<float>* pPull = nullptr;
 
+    std::atomic<unsigned> pullResetCount { 0 };
+    std::atomic<bool> resetRequested { false };
     std::atomic<double> fallbackBpm { 120.0 };
     int currentProgram = 0;
 

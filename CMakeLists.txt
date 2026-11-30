@@ -38,6 +38,7 @@ target_sources(LedayTape PRIVATE
     ${LEDAY_ENGINE_SOURCES}
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
+    src/TapeTransport.cpp
     src/LookAndFeel.cpp
     src/Presets.cpp
 )

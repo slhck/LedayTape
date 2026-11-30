@@ -7,7 +7,8 @@
 class PresetManager
 {
 public:
-    explicit PresetManager (juce::AudioProcessorValueTreeState& state);
+    PresetManager (juce::AudioProcessorValueTreeState& state, juce::String momentaryId,
+                   std::function<void()> onReset);
 
     static juce::File presetDir();
 
@@ -30,6 +31,8 @@ private:
     struct Entry { juce::String name, fileName; juce::ValueTree tree; };
 
     juce::AudioProcessorValueTreeState& apvts;
+    const juce::String momentaryId;
+    const std::function<void()> onReset;
     juce::Array<Entry> embedded;
     juce::Array<juce::File> userFiles;
 

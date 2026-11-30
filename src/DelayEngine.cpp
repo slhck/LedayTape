@@ -83,7 +83,8 @@ double DelayEngine::tapeModRatio() noexcept
     wowPhase2     = std::fmod (wowPhase2     + twoPi * 1.17 / sr, twoPi);
     flutterPhase  = std::fmod (flutterPhase  + twoPi * 6.3  / sr, twoPi);
     flutterPhase2 = std::fmod (flutterPhase2 + twoPi * 10.7 / sr, twoPi);
-    return std::exp2 ((wow + flutter) / 1200.0);
+    lastModRatio = std::exp2 ((wow + flutter) / 1200.0);
+    return lastModRatio;
 }
 
 double DelayEngine::playbackSpeed() noexcept
@@ -154,6 +155,7 @@ void DelayEngine::reset()
     ringClock = 0;
     ringPyramid.reset();
     wowPhase = wowPhase2 = flutterPhase = flutterPhase2 = 0.0;
+    lastModRatio = 1.0;
     lowPoleSm.setCurrentAndTargetValue (settings.lowCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.lowCutHz / sr) : 1.0f);
     highPoleSm.setCurrentAndTargetValue (settings.highCutHz > 0.0f ? (float) std::exp (-2.0 * juce::MathConstants<double>::pi * settings.highCutHz / sr) : 0.0f);
     saturationSm.setCurrentAndTargetValue (settings.tapeSaturation ? 1.0f : 0.0f);
@@ -218,6 +220,8 @@ void DelayEngine::reset()
 
     updateTail();
     publishUi();
+    publishTapeMotion (0, 0.0);
+    resetCount.fetch_add (1, std::memory_order_relaxed);
 }
 
 void DelayEngine::resetGenOnly (double initialTimeSamples) noexcept
@@ -249,12 +253,18 @@ bool DelayEngine::wantTapeLine() const noexcept
         && std::abs (speedSm.getCurrentValue() - 1.0) < kUnityEpsilon;
 }
 
+double DelayEngine::tapePullTarget() const noexcept
+{
+    return tapeActive ? juce::jlimit (0.0f, kMaxTapePullMs, settings.pullMs) * 0.001 * sr : 0.0;
+}
+
 void DelayEngine::processTapeOnly (juce::AudioBuffer<float>& buffer, int nch, int ns)
 {
     float* out[2] { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
     const bool eqOn = settings.eqOn;
     const bool clipOn = settings.clip;
     const double targetT = juce::jlimit ((double) periodFloor(), (double) maxLen, tTarget);
+    const double pull = tapePullTarget();
 
     for (int i = 0; i < ns; ++i)
     {
@@ -272,7 +282,7 @@ void DelayEngine::processTapeOnly (juce::AudioBuffer<float>& buffer, int nch, in
 
         float tapeWet[2] { 0.0f, 0.0f };
         double K = 1.0;
-        tapeLine.stepRead (resampler, targetT, motorSetting, modRatio, 1.0, nch, tapeWet, K);
+        tapeLine.stepRead (resampler, targetT, motorSetting, modRatio, 1.0, nch, tapeWet, K, pull);
 
         float writeIn[2] { 0.0f, 0.0f };
         bool clipped = false;
@@ -989,14 +999,16 @@ void DelayEngine::processChain (juce::AudioBuffer<float>& buffer, int nch, int n
 }
 
 //==============================================================================
-void DelayEngine::process (juce::AudioBuffer<float>& buffer)
+void DelayEngine::process (juce::AudioBuffer<float>& buffer, bool resetRequested)
 {
     const int ns = buffer.getNumSamples();
     if (ns <= 0) return;
     const int nch = juce::jmin (numChannels, buffer.getNumChannels());
     if (nch <= 0) return;
 
-    if (transportRestarted (ns))
+    const bool restarted = transportRestarted (ns);
+    const bool crossedChain = (settings.spacing == Spacing::Chain) != (lastSpacing == Spacing::Chain);
+    if (resetRequested || restarted || crossedChain)
     {
         // The ramp is added to the output only, never to a generation buffer, so the delay
         // content after a restart is identical every pass.
@@ -1007,16 +1019,6 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
         for (int ch = 0; ch < 2; ++ch) declickVal[ch] = held[ch];
     }
 
-    // CHAIN and the generation ring share no state, so crossing between them restarts the
-    // delay. The declick ramp is the same one a transport restart uses.
-    if ((settings.spacing == Spacing::Chain) != (lastSpacing == Spacing::Chain))
-    {
-        float held[2] { lastWetOut[0], lastWetOut[1] };
-        reset();
-        declickLen = juce::jmax (1, (int) (kResetDeclickMs * 0.001 * sr));
-        declickLeft = declickLen;
-        for (int ch = 0; ch < 2; ++ch) declickVal[ch] = held[ch];
-    }
     lastSpacing = settings.spacing;
 
     updateTiming (ns);
@@ -1046,7 +1048,12 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
     drySm.setTargetValue (settings.dry);
     wetSm.setTargetValue (settings.wet);
 
-    if (settings.spacing == Spacing::Chain) { processChain (buffer, nch, ns); return; }
+    if (settings.spacing == Spacing::Chain)
+    {
+        processChain (buffer, nch, ns);
+        publishTapeMotion (ns, 0.0);
+        return;
+    }
 
     const bool wantTape = wantTapeLine();
     const double handoffSamples = std::max (1.0, 0.008 * sr);
@@ -1094,9 +1101,11 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
         }
     }
 
+    const double initialTapeTravel = tapeLine.getTravel();
     if (tapeRunning && ! genRunning)
     {
         processTapeOnly (buffer, nch, ns);
+        publishTapeMotion (ns, initialTapeTravel);
         return;
     }
 
@@ -1105,6 +1114,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
     const bool bend = settings.timeMode == TimeMode::Bend;
     const bool syncGrid = syncActive && settings.spacing == Spacing::Grid;
     const double tapeTargetT = juce::jlimit ((double) periodFloor(), (double) maxLen, tTarget);
+    const double pull = tapePullTarget();
 
     float* out[2] { buffer.getWritePointer (0), nch > 1 ? buffer.getWritePointer (1) : nullptr };
     float tapeBlockPeak = 0.0f;
@@ -1347,7 +1357,7 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
             double K = 1.0;
             const double tapeScale = tapeActive ? 1.0 : speedNow;
             const float tapeFb = tapeActive ? fb : std::min (fb, 0.85f);
-            tapeLine.stepRead (resampler, tapeTargetT, motorSetting, modRatio, tapeScale, nch, tapeWet, K);
+            tapeLine.stepRead (resampler, tapeTargetT, motorSetting, modRatio, tapeScale, nch, tapeWet, K, pull);
 
             const float outGain = (float) raisedCos (tapeOutFade);
             float writeIn[2] { 0.0f, 0.0f };
@@ -1410,9 +1420,36 @@ void DelayEngine::process (juce::AudioBuffer<float>& buffer)
     }
 
     publishUi();
+    publishTapeMotion (ns, initialTapeTravel);
 }
 
 //==============================================================================
+void DelayEngine::publishTapeMotion (int numSamples, double initialTravel) noexcept
+{
+    const double seconds = numSamples / sr;
+    const double pitch = speedSm.getCurrentValue() * lastModRatio;
+    const double travel = tapeLine.getTravel() - initialTravel;
+    // Keep reel and tape marks below their visual aliasing speed, including at short delays.
+    const double turns = tapeActive && numSamples > 0
+        ? 2.4 * seconds * travel / (travel + 4.0 * seconds)
+        : seconds * juce::jmin (2.4, 0.7 * pitch) * (settings.direction == Direction::Forward ? 1.0 : -1.0);
+    transportPhase += turns;
+    transportPhase -= std::floor (transportPhase);
+
+    // One atomic publishes the phase, pull depth and availability from the same block.
+    const auto phase = (uint64_t) (transportPhase * (1u << 24));
+    const auto pull = (uint64_t) std::round (65535.0 * juce::jlimit (0.0, 1.0,
+        tapeRunning ? tapeLine.getPullSamples() / (kMaxTapePullMs * 0.001 * sr) : 0.0));
+    uiTapeMotion.store (phase | (pull << 24) | (uint64_t (tapeActive) << 40), std::memory_order_relaxed);
+}
+
+DelayEngine::TapeMotion DelayEngine::getTapeMotion() const noexcept
+{
+    const auto motion = uiTapeMotion.load (std::memory_order_relaxed);
+    return { float (motion & 0xffffff) / (1u << 24), float ((motion >> 24) & 0xffff) / 65535.0f,
+             (motion >> 40) != 0 };
+}
+
 void DelayEngine::publishUi()
 {
     if (settings.spacing == Spacing::Chain)

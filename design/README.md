@@ -6,7 +6,7 @@ embedded in every plugin format. No external image files are needed at runtime.
 
 - `vintage-reference.png`: generated design reference.
 - `../assets/faceplate.png`: generated brushed-metal surface used by the plugin.
-- `../docs/screenshot.png`: offscreen render of the implemented interface.
+- `../docs/leday-tape.jpg`: screenshot of the standalone interface.
 
 Generation prompts follow.
 
