@@ -309,9 +309,7 @@ void EditorContent::setHelp (juce::Component& c, const juce::String& text)
 EditorContent::EditorContent (LedayTapeProcessor& p)
     : proc (p), transport (p)
 {
-    // Keep the controls cached when only the transport panel needs repainting.
     setOpaque (true);
-    setBufferedToImage (true);
     addAndMakeVisible (transport);
     buildControls();
 
@@ -777,6 +775,7 @@ void EditorContent::setStatus (const juce::String& help, bool withTechInfo)
 //==============================================================================
 void EditorContent::paint (juce::Graphics& g)
 {
+    if (transport.getBounds().contains (g.getClipBounds())) return;
     drawFaceplate (g, getLocalBounds());
 
     g.setColour (juce::Colour (col::mid));

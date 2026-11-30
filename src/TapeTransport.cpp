@@ -115,6 +115,7 @@ void drawReel (juce::Graphics& g, juce::Point<float> centre, float angle, float 
 TapeTransport::TapeTransport (LedayTapeProcessor& p)
     : processor (p), parameter (*p.getAPVTS().getParameter (pid::pull))
 {
+    setOpaque (true);
     setTitle ("Tape Pull");
     setWantsKeyboardFocus (true);
     refreshMotion();
@@ -128,9 +129,15 @@ TapeTransport::~TapeTransport()
 void TapeTransport::resized()
 {
     if (getLocalBounds().isEmpty()) return;
-    hardware = juce::Image (juce::Image::ARGB, 2 * getWidth(), 2 * getHeight(), true);
+    hardware = juce::Image (juce::Image::RGB, 2 * getWidth(), 2 * getHeight(), true);
     juce::Graphics g (hardware);
     g.addTransform (juce::AffineTransform::scale (2.0f));
+    if (const auto* parent = getParentComponent())
+    {
+        juce::Graphics::ScopedSaveState save (g);
+        g.setOrigin (-getX(), -getY());
+        drawFaceplate (g, parent->getLocalBounds());
+    }
     drawHardware (g, getLocalBounds().toFloat());
 }
 
