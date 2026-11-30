@@ -350,7 +350,10 @@ void testSpeedEntry()
     check (leday::parseSpeed ("1/2").value_or (0.0f) == 0.5f, "fraction selects half speed");
     check (leday::parseSpeed ("1/4 x").value_or (0.0f) == 0.25f, "fraction with unit selects quarter speed");
     check (leday::parseSpeed ("-12s").value_or (0.0f) == 0.5f, "semitones select half speed");
-    for (auto* text : { "", "garbage", "1/0", "1/2/3", "NaN", "inf", "0", "-2", "2oops" })
+    check (leday::parseSpeed ("+1.5x").value_or (0.0f) == 1.5f, "signed decimal selects speed");
+    check (leday::parseSpeed ("5e-1").value_or (0.0f) == 0.5f, "scientific notation selects speed");
+    for (auto* text : { "", "garbage", "1/0", "1/2/3", "NaN", "inf", "0", "-2", "2oops",
+                       "1,5", "1 2", "1e999", "0x1p0" })
         check (! leday::parseSpeed (text).has_value(), juce::String ("reject ") + text);
     LedayTapeProcessor p;
     EditorContent editor (p);

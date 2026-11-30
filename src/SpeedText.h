@@ -1,9 +1,10 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
-#include <charconv>
+#include <locale>
 #include <optional>
 #include <cmath>
+#include <sstream>
 
 namespace leday
 {
@@ -22,10 +23,13 @@ inline std::optional<float> parseSpeed (juce::String text)
     {
         token = token.trim();
         if (token.startsWithChar ('+')) token = token.substring (1);
-        const auto bytes = token.toStdString();
+        if (token.startsWithChar ('+') || ! token.containsOnly ("0123456789.e-+"))
+            return std::nullopt;
+        std::istringstream stream (token.toStdString());
+        stream.imbue (std::locale::classic());
         double value = 0.0;
-        const auto result = std::from_chars (bytes.data(), bytes.data() + bytes.size(), value);
-        if (bytes.empty() || result.ec != std::errc{} || result.ptr != bytes.data() + bytes.size() || ! std::isfinite (value))
+        stream >> std::noskipws >> value;
+        if (stream.fail() || ! stream.eof() || ! std::isfinite (value))
             return std::nullopt;
         return value;
     };
