@@ -53,9 +53,9 @@ On macOS, allow microphone access when the system asks for it.
 `~/Library/Audio/Plug-Ins/Components`, then runs `auval`.
 Use `--system` for a system-wide installation, which requires sudo.
 
-GitHub Actions builds macOS universal binaries and Windows binaries.
-Tags matching `v*` publish release archives. Check the
-[releases](https://github.com/slhck/LedayTape/releases) for available builds.
+Download macOS universal builds and Windows builds from the
+[releases page](https://github.com/slhck/LedayTape/releases).
+The [release guide](AGENTS.md#releases) covers GitHub Actions and manual uploads.
 
 The upstream project was tested in Logic Pro (AU, macOS), FL Studio (VST3, Windows)
 and Ableton Live (VST3, Windows).

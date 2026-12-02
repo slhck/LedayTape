@@ -28,7 +28,10 @@ $SUDO xattr -dr com.apple.quarantine "$DST/LedayTape.component" 2>/dev/null || t
 
 echo "Installed to $DST/LedayTape.component"
 
-killall -9 AudioComponentRegistrar 2>/dev/null || true
-sleep 2
+AUVAL=(/usr/bin/auval)
+# A background shell may see a different Audio Unit registry than the logged-in user.
+if /bin/launchctl print "gui/$UID" >/dev/null 2>&1; then
+  AUVAL=(/bin/launchctl asuser "$UID" "${AUVAL[@]}")
+fi
 
-auval -v "$TYPE" "$SUBTYPE" "$MANU" 2>&1 | tail -20
+"${AUVAL[@]}" -v "$TYPE" "$SUBTYPE" "$MANU" 2>&1 | tail -20

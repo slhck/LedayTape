@@ -13,6 +13,33 @@ Reconfigure after changing CMakeLists.txt or adding presets. Outputs are in
 Run the standalone with `open build/LedayTape_artefacts/Release/Standalone/LedayTape.app`.
 `./install-au.sh` installs the AU for the current user and runs auval; `--system` needs sudo.
 
+## Releases
+
+Set the version in `CMakeLists.txt` and push a matching tag such as `v1.2.3`
+for the release commit. Set `tag` to that value for the commands below.
+
+- **GitHub Actions.** The [build workflow](.github/workflows/build.yml) builds,
+  tests and packages macOS and Windows. After both builds pass on a version
+  tag, it creates or updates the GitHub Release and attaches the ZIPs. If the
+  tag push does not start a run, dispatch it with
+  `gh workflow run build.yml --ref "$tag"`. A branch run also produces
+  downloadable workflow artifacts and skips the release job.
+- **Manual upload.** Use ZIPs from successful Actions jobs, local builds of the
+  tagged commit, or both. Follow the workflow's build, test and package steps
+  on each platform you build locally. For macOS, configure with
+  `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"` and
+  `-DCMAKE_OSX_DEPLOYMENT_TARGET=10.15`, then ad-hoc sign the bundles before
+  archiving them with `ditto`, as in the workflow. Make sure any workflow run
+  for the tag has stopped before uploading, since its release job can replace
+  existing assets with the same names.
+
+For a manual release, collect the five ZIPs in `dist/` and create a draft with
+`gh release create "$tag" --verify-tag --draft --generate-notes dist/*.zip`.
+If the release already exists, attach any missing ZIPs with
+`gh release upload "$tag" FILE...`. Verify archive integrity, the version and
+the executable architectures. Confirm the release contains macOS AU, VST3
+and Standalone plus Windows VST3 and Standalone before publishing a draft.
+
 ## Screenshots
 
 `LedayTapeShot` renders the plugin editor offscreen without opening a window.
